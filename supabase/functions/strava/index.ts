@@ -2,6 +2,7 @@
 //  { action: "exchange", code }  -> connecte le compte Strava
 //  { action: "sync", days? }     -> rapatrie les sorties vélo des N derniers jours
 //  { action: "disconnect" }      -> révoque et supprime les tokens
+//  { action: "history", days? }  -> résumé de toutes les activités des N derniers jours (400 par défaut), pour le Duel contre moi-même
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { admin, tokenRequest, accessTokenFor, ingestActivity, ensureSubscription, cors, json } from "../_shared/strava.ts";
@@ -53,6 +54,22 @@ Deno.serve(async (req) => {
       if (tk) await fetch("https://www.strava.com/oauth/deauthorize", { method: "POST", headers: { Authorization: `Bearer ${tk.token}` } });
       await db.from("strava_tokens").delete().eq("user_id", user.id);
       return json({ connected: false });
+    }
+    // historique léger pour le « Duel contre moi-même » : résumé de chaque activité sur ~13 mois, sans flux ni écriture en base
+    if (body.action === "history") {
+      const tk = await accessTokenFor(db, { user_id: user.id });
+      if (!tk) return json({ error: "Strava non connecté" }, 400);
+      const days = Math.min(Math.max(Number(body.days) || 400, 30), 800);
+      const after = Math.floor(Date.now() / 1000) - days * 86400, acts: Record<string, unknown>[] = [];
+      for (let page = 1; page <= 10; page++) {
+        const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${after}&per_page=200&page=${page}`, { headers: { Authorization: `Bearer ${tk.token}` } });
+        if (!r.ok) throw new Error(`liste Strava ${r.status}`);
+        const list = await r.json() as Record<string, unknown>[];
+        for (const a of list) acts.push({ d: String(a.start_date_local ?? "").slice(0, 10), t: a.sport_type ?? a.type, s: a.moving_time ?? 0, km: +(Number(a.distance ?? 0) / 1000).toFixed(2),
+          dp: Math.round(Number(a.total_elevation_gain ?? 0)), tr: a.trainer === true, cm: a.commute === true, w: a.device_watts ? Math.round(Number(a.average_watts ?? 0)) || null : null });
+        if (list.length < 200) break;
+      }
+      return json({ source: "strava", days, acts });
     }
     if (body.action === "webhook") return json(await ensureSubscription());
     return json({ error: "action inconnue" }, 400);

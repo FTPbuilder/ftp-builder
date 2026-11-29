@@ -195,6 +195,12 @@ const Onboard = (() => {
   const fld = (l, h, full) => `<div${full ? ' style="grid-column:1/-1"' : ''}><label class="f">${l}</label>${h}</div>`;
   const hms = (pre, v) => `<div class="tgin"><div class="tgrow"><span class="tgl"></span>${[['h', Math.floor((v || 0)/3600), 9], ['min', Math.floor((v || 0) % 3600/60), 59], ['s', Math.round((v || 0) % 60), 59]].map(([u, x, mx]) => `<label><input type="number" inputmode="numeric" min="0" max="${mx}" name="${pre}_${u}" value="${v ? x : ''}"><span>${u}</span></label>`).join('')}</div></div>`;
   const ftpGuess = p => { const lv = { 20:2.0, 40:2.6, 60:3.1, 80:3.5 }[p.ctl0] || 2.6; return Math.round((+p.weightKg || 75)*lv*(p.sex === 'F' ? 0.88 : 1)/5)*5; };
+  // FTP ↔ vitesse, pour ceux qui ne parlent pas en watts : sortie solo à ~70 % FTP (ou 1 h à fond = 100 %),
+  // parcours roulant = 1/3 plat, 1/3 à +2 %, 1/3 à −2 % ; vélo 9 kg ; CdA mains aux cocottes, selon le gabarit
+  const kmhOf = (P, p, full) => { const kg = +p.weightKg || 75, m = kg + 9, cda = 0.32*Math.sqrt(kg/75)*(p.sex === 'F' ? 0.93 : 1), w = P*(full ? 1 : 0.7);
+    return 3/[0, 0.02, -0.02].reduce((t, g) => t + 1/bikeSpeed(w, g, m, cda), 0)*3.6; };
+  const ftpForKmh = (v, p) => { let lo = 50, hi = 700; for (let k = 0; k < 40; k++) { const P = (lo + hi)/2; kmhOf(P, p) > v ? hi = P : lo = P; } return Math.round((lo + hi)/2/5)*5; };
+  const fmtKmh = v => (Math.round(v*2)/2).toFixed(1).replace('.', ',').replace(',0', '');
   const RK = [['tri', 'Triathlon'], ['10', '10 km'], ['21', 'Semi'], ['42', 'Marathon']];
   function body(){
     const p = draft(), r = p.race, s = STEPS[step];
@@ -234,12 +240,21 @@ const Onboard = (() => {
         ${fld('Séances d\'endurance en plus', seg('optionalPerWeek', [[0, '0'], [1, '1'], [2, '2']], p.optionalPerWeek))}
         ${fld('Début du programme', `<input type="date" name="startDate" value="${p.startDate}">`)}</div>`; }
     if (s === 'objectif') { const f0 = +p.ftp || ftpGuess(p); if (!p.goalFtp) p.goalFtp = Math.round(f0*1.1/5)*5;
+      const rep = [0, 10, 20].map(x => Math.round(f0*(1 + x/100)/5)*5);
       return `<div class="tr-txt"><span class="tr-kick">Étape 4 sur 5</span><h1>Ton objectif vélo</h1><p class="tr-small">La FTP que tu vises et la date de ton test final. L'app te dit tout de suite si c'est réaliste.</p></div>
       <div class="tr-card"><div class="grid2">
-        ${fld('FTP actuelle', `<div class="num" style="font-size:22px;font-weight:700;padding:8px 0">${f0} W${p.ftpKnown ? '' : ' <span class="tiny muted">estimée</span>'}</div>`)}
+        ${fld('FTP actuelle', `<div class="num" style="font-size:22px;font-weight:700;padding:8px 0">${f0} W${p.ftpKnown ? '' : ' <span class="tiny muted">estimée</span>'}</div><div class="tiny muted">≈ ${fmtKmh(kmhOf(f0, p))} km/h de moyenne</div>`)}
         ${fld('FTP visée (W)', `<input type="number" name="goalFtp" min="80" max="600" inputmode="numeric" value="${p.goalFtp}">`)}
+        ${fld('Ou vise une vitesse moyenne (km/h)', `<input type="number" name="goalKmh" min="15" max="45" step="0.5" inputmode="decimal" value="${p.goalFtp ? fmtKmh(kmhOf(+p.goalFtp, p)).replace(',', '.') : ''}"><div class="tiny muted">sortie solo de 1 h 30 à 2 h, parcours roulant, sans vent : on convertit en FTP pour toi</div>`, true)}
         ${fld('Date du test final', `<input type="date" name="goalDate" value="${p.goalDate}" min="${addDays(p.startDate, 28)}">`, true)}
-      </div><div id="goalCheck" class="small"></div></div>`; }
+      </div>
+      <details class="small"><summary><b>La FTP, c'est quoi ?</b></summary>
+        <p style="margin:6px 0">C'est la puissance (en watts) que tu peux tenir environ <b>1 heure à fond</b>. Plus elle est haute, plus tu roules vite à effort égal. Pas besoin de la connaître : vise une vitesse, l'app fait la conversion.</p>
+        <div class="tiny muted" style="margin-bottom:4px">Repères pour toi (${+p.weightKg || 75} kg), sortie solo sur parcours roulant :</div>
+        ${rep.map((w, k) => `<div class="row between tiny" style="padding:2px 0"><span>${k ? `+${k*10} %` : 'Aujourd\'hui'} · <b class="num">${w} W</b></span><span class="num">≈ ${fmtKmh(kmhOf(w, p))} km/h en sortie · ${fmtKmh(kmhOf(w, p, 1))} km/h sur 1 h à fond</span></div>`).join('')}
+        <p class="tiny muted" style="margin:6px 0 0">Estimations sur le plat ondulé, en position mains sur les cocottes. En groupe, compte 2 à 4 km/h de plus ; avec du vent ou du relief, moins.</p>
+      </details>
+      <div id="goalCheck" class="small"></div></div>`; }
     if (s === 'courses') { const k = r.kind, run = ['10', '21', '42'].includes(k), D0 = run ? RUN_D[+k] : null;
       return `<div class="tr-txt"><span class="tr-kick">Étape 5 sur 5</span><h1>Tes courses</h1><p class="tr-small">Tu prépares une course ? Ton plan se construit autour d'elle, avec un prédicteur de temps et des séances à ton allure objectif.</p></div>
       <div class="tr-card">${seg('kind', RK, k)}
@@ -295,7 +310,11 @@ const Onboard = (() => {
   function bind(app){
     const f = $('#qform'), p = draft();
     const goal = () => { const g = $('#goalCheck'); if (g) g.innerHTML = goalCheckText({ ...p, ftp: +p.ftp || ftpGuess(p) }); };
-    f.addEventListener('input', () => { read(); goal(); });
+    // FTP visée ⇄ vitesse visée : l'un met l'autre à jour
+    f.addEventListener('input', e => { const E = f.elements, n = e.target.name;
+      if (n === 'goalKmh' && +E.goalKmh.value >= 15) E.goalFtp.value = ftpForKmh(+E.goalKmh.value, p);
+      else if (n === 'goalFtp' && E.goalKmh && +E.goalFtp.value >= 80) E.goalKmh.value = fmtKmh(kmhOf(+E.goalFtp.value, p)).replace(',', '.');
+      read(); goal(); });
     f.querySelectorAll('.seg[data-k]').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => { read(); const k = sg.dataset.k, x = b.dataset.v;
       if (k === 'ftpKnown') p.ftpKnown = x === '1'; else if (k === 'pm' || k === 'hr') p.equip[k] = x === '1'; else if (k === 'trainer') p.equip.trainer = x;
       else if (k === 'kind' || k === 'fmt') p.race[k] = x; else if (['keyPerWeek', 'optionalPerWeek', 'ctl0'].includes(k)) p[k] = +x; else p[k] = x;

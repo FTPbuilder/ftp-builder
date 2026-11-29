@@ -14,6 +14,7 @@ Ouvrir `index.html` dans un navigateur (ou GitHub Pages). Données stockées loc
 `index.html` : structure, CSS, `APP_VERSION`. `js/01-core.js` … `js/24-boot.js` : un fichier par domaine, chargés dans l'ordre (un fichier n'utilise au chargement que ceux qui le précèdent).
 Nouvelle version : `node tools/bump.mjs X.Y.Z`.
 `js/23-atelier.js` : atelier 3D du Garage (pièce, home trainer, rack et podium d'exposition, télé des kilomètres, roues et cassettes, meuble à chaussures, penderie, entretien, vue éclatée, aménagement), à partir de la même maquette.
+`js/23-duel.js` : « Duel contre moi-même » (Progression) — chaque mois face au même mois de l'an dernier ; historique léger chargé par l'action `history` des fonctions `strava` / `intervals` (à redéployer).
 `models/velo-aero.js` : maquette 3D du Garage (vélo aéro FTP Builder, GLB compressé en base64), générée par `tools/bike3d` (voir son README).
 `models/velo-clm.js` : gabarit CLM / triathlon (prolongateurs, repose-bras, bidons, roue arrière lenticulaire), même chaîne (`FTPB_MODEL=clm`) ; chargé seulement si un vélo du Garage utilise ce gabarit.
 `models/nageurs.js` : nageur et coach 3D de « Comprendre la séance » (natation, `js/22-swim3d.js`), générés par `tools/swim3d` (voir son README).
