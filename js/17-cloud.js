@@ -47,6 +47,17 @@ const Cloud = (() => {
     }
     return data;
   }
+  // historique léger (~13 mois, résumé par activité) pour le Duel : Strava d'abord (il a tout l'historique), sinon Intervals.icu
+  async function history(days = 400){
+    if (!user()) throw new Error('Connecte-toi à ton compte');
+    if (strava?.connected) {
+      const { data, error } = await sb.functions.invoke('strava', { body: { action:'history', days } });
+      if (!error && !data?.error && data?.acts) return data;
+      if (!icu?.connected) { let msg = data?.error || error?.message || 'erreur'; try { const c = await error?.context?.json?.(); if (c?.error) msg = c.error; } catch(e){} throw new Error(msg); }
+    }
+    if (icu?.connected) return icuCall({ action:'history', days });
+    throw new Error('Relie Strava ou Intervals.icu (Profil › Réglages) pour charger ton historique');
+  }
   // synchro silencieuse : au plus toutes les 15 min, et envoi du plan s'il a changé
   async function autoIcu(force=false){
     if (icuBusy || !icu.connected) return;
@@ -453,5 +464,5 @@ const Cloud = (() => {
     else if (a.dataset.feelact) feelDlg(a.dataset.feelact);
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && user()) pull().then(() => { render(); return importInbox(); }).then(n => { if (n) { render(); toast(`${n} sortie${n>1?'s':''} Strava importée${n>1?'s':''}`); } return autoIcu(); }); });
-  return { init, signIn, signUp, signInGoogle, get authKnown(){ return authKnown; }, schedulePush, accountHTML, importInbox, importExt, pushPlan, autoIcu, icuText, connectIcuOAuth, connectStrava, authDlg, get ready(){ return ready; }, get icu(){ return icu; }, get strava(){ return strava; }, get user(){ return user(); }, get sb(){ return sb; } };
+  return { init, signIn, signUp, signInGoogle, history, get authKnown(){ return authKnown; }, schedulePush, accountHTML, importInbox, importExt, pushPlan, autoIcu, icuText, connectIcuOAuth, connectStrava, authDlg, get ready(){ return ready; }, get icu(){ return icu; }, get strava(){ return strava; }, get user(){ return user(); }, get sb(){ return sb; } };
 })();

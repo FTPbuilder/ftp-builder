@@ -5,6 +5,7 @@
 //  { action:"sync", days? }                -> activités (toutes les sorties vélo -> ext_inbox avec leurs flux ; autres sports -> health_workouts) + tracés GPS (activity_tracks) + intervalles course/natation (workout_laps) + wellness
 //  { action:"push", events:[…], remove:[…] } -> envoie/maj des séances planifiées dans le calendrier Intervals (-> Garmin Connect)
 //  { action:"disconnect" }
+//  { action:"history", days? }             -> résumé de toutes les activités des N derniers jours (400 par défaut), pour le Duel contre moi-même
 //  Synchro planifiée : POST { action:"cron" } avec l'en-tête x-cron-key = clé de la table privée cron_keys (pg_cron, 9:30 · 14:30 · 21:30 heure de Paris) -> tous les comptes
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -201,6 +202,16 @@ Deno.serve(async (req) => {
     const key = acc.api_key as string;
 
     if (body.action === "sync") return json(await syncUser(user, key, Math.min(Math.max(Number(body.days) || 30, 1), 180)));
+
+    // historique léger pour le « Duel contre moi-même » : résumé de chaque activité sur ~13 mois, sans flux ni écriture en base
+    if (body.action === "history") {
+      const days = Math.min(Math.max(Number(body.days) || 400, 30), 800);
+      const list = await icu(key, `/athlete/0/activities?oldest=${day(new Date(Date.now() - days * 864e5))}&newest=${day(new Date(Date.now() + 864e5))}`) as Record<string, unknown>[];
+      const acts = list.filter((a) => a.moving_time).map((a) => ({ d: String(a.start_date_local ?? a.start_date ?? "").slice(0, 10), t: a.type, s: a.moving_time ?? 0,
+        km: +(Number(a.distance ?? 0) / 1000).toFixed(2), dp: elev(a) ?? 0, tr: a.trainer === true, cm: a.commute === true,
+        w: a.device_watts ? Math.round(Number(a.icu_average_watts ?? a.average_watts ?? 0)) || null : null }));
+      return json({ source: "intervals", days, acts });
+    }
 
     if (body.action === "push") {
       const events = (body.events ?? []).map((e: Record<string, unknown>) => ({ category: "WORKOUT", type: /^(Ride|Run|Swim|VirtualRide)$/.test(String(e.type ?? "")) ? e.type : "Ride", start_date_local: `${e.date}T00:00:00`, name: e.name, description: e.description, external_id: e.external_id, moving_time: e.moving_time,
