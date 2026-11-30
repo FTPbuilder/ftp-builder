@@ -557,6 +557,15 @@ async function recompDlg(ref){
   };
   if ($('#rcDel')) $('#rcDel').onclick = () => { delete S.recomp[ref]; save(); render(); toast('Recomposition supprimée'); sportSessionDlg(ref); };
   if (saved && laps?.s) $('#rcGo').click();
+  // IA : propose la recomposition à partir du détail de la séance (comptes autorisés seulement)
+  if ((laps?.s || laps?.intervals?.length) && typeof CoachAI !== 'undefined' && await CoachAI.check() && $('#rcGo')) {
+    const b = document.createElement('button'); b.className = 'btn'; b.id = 'rcAI'; b.textContent = '✨ Proposer avec l\'IA'; $('#rcGo').after(b);
+    b.onclick = async () => { b.disabled = true; b.textContent = 'L\'IA lit ta séance…';
+      try { const r = await CoachAI.propose(x, laps); $('#rcText').value = r.text; $('#rcGo').click();
+        out.insertAdjacentHTML('afterbegin', `<div class="note" style="margin:0 0 8px">✨ Proposition de l'IA${r.note ? ` : ${esc(r.note)}` : ''}. Vérifie et corrige le texte si besoin, puis Analyser et Enregistrer.</div>`); }
+      catch (e) { toast('IA indisponible : ' + e.message); }
+      finally { b.disabled = false; b.textContent = '✨ Proposer avec l\'IA'; } };
+  }
 }
 // suivi par bloc : les blocs identiques nagés/courus au moins deux fois
 function rcTrackedHTML(sp){
@@ -774,7 +783,10 @@ function triGuess(){
   const ws = Health.extraWorkouts(), med = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.floor(b.length/2)] : null; };
   const sw = ws.filter(e => e.sport === 'swim' && +e.w.distance_km >= 1.5 && +e.w.duration_min > 20).map(e => e.w.duration_min*60/(e.w.distance_km*10));
   const rn = ws.filter(e => e.sport === 'run' && +e.w.distance_km >= 6 && +e.w.duration_min >= 30 && +e.w.duration_min <= 75).map(e => e.w.duration_min*60/e.w.distance_km).sort((a, b) => a - b).slice(0, 3); // tes courses d'entraînement sont plus lentes que le seuil : ~5 %
-  return { css: sw.length >= 2 ? Math.round(med(sw) - 5) : null, runThr: rn.length ? Math.round(rn[0]*0.95) : null };
+  // en priorité : vitesse critique sur tes blocs de travail recomposés (8 dernières semaines), plus juste que l'allure moyenne des séances
+  const cs = sp => typeof CoachAI !== 'undefined' ? CoachAI.critSpeed(sp) : null, cr = cs('run'), cw = cs('swim');
+  return { css: cw ? Math.round(cw.pace) : sw.length >= 2 ? Math.round(med(sw) - 5) : null, runThr: cr ? Math.round(cr.pace) : rn.length ? Math.round(rn[0]*0.95) : null,
+    cssSrc: cw ? 'cs' : sw.length >= 2 ? 'avg' : null, thrSrc: cr ? 'cs' : rn.length ? 'avg' : null };
 }
 const WG_SP = [['bike', '🚴', 'Vélo'], ['swim', '🏊', 'Nat'], ['run', '🏃', 'Course']];
 function weekGridHTML(m, SP = WG_SP){ // m = { bike:[jours], swim:[…], run:[…] }
@@ -974,7 +986,7 @@ function triPredict(){
   let run = 0;
   if (r.runProf) { const el = r.runProf.el, st = r.runProf.step; for (let i = 1; i < el.length; i++) run += st/1000*flat*minetti((el[i] - el[i-1])/st); }
   else { const gUp = (r.runDp || 0)/(r.run*500); run = r.run/2*flat*(minetti(gUp) + minetti(-gUp)); } // sans tracé : moitié montée, moitié descente
-  return { swim, t1: 180, bike, t2: 90, run, css, thr, P: Math.round(P), cssData: !!g.css, thrData: !!g.runThr, flat, bikeGpx: !!r.bikeProf, runGpx: !!r.runProf };
+  return { swim, t1: 180, bike, t2: 90, run, css, thr, P: Math.round(P), cssData: !!g.css, thrData: !!g.runThr, cssSrc: g.cssSrc, thrSrc: g.thrSrc, flat, bikeGpx: !!r.bikeProf, runGpx: !!r.runProf };
 }
 const fmtHMS = sec => { sec = Math.round(sec); const h = Math.floor(sec/3600), m = Math.floor(sec % 3600/60), x = sec % 60; return h ? `${h}h${pad(m)}'${pad(x)}` : `${m}'${pad(x)}`; };
 const parseHMS = v => { const n = String(v || '').trim().split(/[^\d]+/).filter(Boolean).map(Number); if (!n.length) return null; return n.length >= 3 ? n[0]*3600 + n[1]*60 + n[2] : n.length === 2 ? n[0]*60 + n[1] : n[0]*60; };
@@ -988,7 +1000,7 @@ function triGoalTableHTML(){
     ${TRI_LEGS.map(([k, l]) => `<tr><th>${l}</th>${cell(G[k], pr[k])}<td class="num">${fmtHMS(pr[k])} ${dlt(G[k], pr[k])}</td></tr>`).join('')}
     <tr class="tot"><th>Total</th>${gTot ? `<td class="num">${fmtHMS(gTot)}</td>` : '<td class="num muted">—</td>'}<td class="num">${fmtHMS(pTot)} ${dlt(gTot, pTot)}</td></tr></tbody></table>
     ${triBenchHTML(pr)}
-    <p class="tiny muted" style="margin:6px 0 0">Nat : CSS ${fmtPace(pr.css)} /100 m${pr.cssData ? ' (tes nats)' : ''} + 4 s, +3 % en eau libre · Vélo : ${pr.P} W (78 % FTP), modèle physique ${pr.bikeGpx ? 'sur le tracé GPX' : 'sans tracé (montées à 5 %)'} · Course : ${fmtPace(pr.flat)} /km sur le plat (seuil ${fmtPace(pr.thr)}${pr.thrData ? ', tes courses' : ''} × 1,10), modulé par la pente ${pr.runGpx ? 'du tracé GPX' : ''} (Minetti) · T1/T2 : ordre de grandeur de tes transitions. <a href="#" data-trigoals="1">Objectifs et tracés GPX</a></p>`;
+    <p class="tiny muted" style="margin:6px 0 0">Nat : CSS ${fmtPace(pr.css)} /100 m${pr.cssSrc === 'cs' ? ' (vitesse critique de tes séries)' : pr.cssData ? ' (tes nats)' : ''} + 4 s, +3 % en eau libre · Vélo : ${pr.P} W (78 % FTP), modèle physique ${pr.bikeGpx ? 'sur le tracé GPX' : 'sans tracé (montées à 5 %)'} · Course : ${fmtPace(pr.flat)} /km sur le plat (seuil ${fmtPace(pr.thr)}${pr.thrSrc === 'cs' ? ', vitesse critique de tes blocs' : pr.thrData ? ', tes courses' : ''} × 1,10), modulé par la pente ${pr.runGpx ? 'du tracé GPX' : ''} (Minetti) · T1/T2 : ordre de grandeur de tes transitions. <a href="#" data-trigoals="1">Objectifs et tracés GPX</a></p>`;
 }
 // repères par distance : niveau actuel (tes allures) vs niveau qu'il faut pour tenir l'objectif de la course A
 const riegel = (t, d0, d1, b = 1.06) => t*Math.pow(d1/d0, b);
