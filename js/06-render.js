@@ -430,7 +430,7 @@ const Recomp = (() => {
     while (i < d.length) { let j = i; while (j+1 < d.length && d[j+1] - d[i] < 3) j++; if (t[j] - t[i] >= 7 && j > i) plateaus.push({ d: d[i], t0: t[i], t1: t[j] }); i = j + 1; }
     const timeAt = x => { for (let k = 1; k < d.length; k++) if (d[k] >= x) { const f = d[k] === d[k-1] ? 0 : (x - d[k-1])/(d[k] - d[k-1]); return t[k-1] + f*(t[k] - t[k-1]); } return t[t.length-1]; };
     const hrBetween = (a, b) => { if (!hr) return null; let s = 0, n = 0, mx = 0; for (let k = 0; k < t.length; k++) if (t[k] >= a && t[k] <= b && hr[k]) { s += hr[k]; n++; mx = Math.max(mx, hr[k]); } return n ? { avg: Math.round(s/n), max: mx } : null; };
-    return { t, d, dt, total: d[d.length-1], plateaus, timeAt, hrBetween, lapTol: 30 };
+    return { t, d, hr, dt, total: d[d.length-1], plateaus, timeAt, hrBetween, lapTol: 30 };
   }
 
   // course : les récups sont actives (marche, footing), la montre ne s'arrête pas -> on repère les blocs de travail
@@ -488,7 +488,7 @@ const Recomp = (() => {
         const ta = j === 0 ? t0 : S.timeAt(a), tb = S.timeAt(b - 0.5); const h = S.hrBetween(ta, tb);
         return { ...pc, md: Math.round(b - a), sec: Math.max(0, Math.round(tb - ta)), hr: h?.avg ?? null, hrMax: h?.max ?? null }; });
       const h = S.hrBetween(t0, t1);
-      out.push({ ...it, md: Math.round(md), sec: Math.max(0, Math.round(t1 - t0)), hr: h?.avg ?? null, hrMax: h?.max ?? null, restSec: snapped ? Math.round(snapped.t1 - snapped.t0) : null, snapped: !!snapped, pieces: pcs });
+      out.push({ ...it, md: Math.round(md), sec: Math.max(0, Math.round(t1 - t0)), hr: h?.avg ?? null, hrMax: h?.max ?? null, restSec: snapped ? Math.round(snapped.t1 - snapped.t0) : null, snapped: !!snapped, t0: Math.round(t0), t1: Math.round(t1), pieces: pcs });
       pos = end;
       // récup active (footing, nage lente) sans arrêt détecté : on saute la durée de récup prévue
       if (!last && !snapped && it.rest) pos = Math.min(S.total, Math.max(pos, distAt(t1 + it.rest)));
@@ -521,7 +521,7 @@ const Recomp = (() => {
       // récup : le trou jusqu'à l'effort suivant quand aucune ligne n'est écrite entre les deux
       const nxt = items[i+1], rest = span[i+1] && wi.includes(i) && nxt && wi.includes(i+1) ? Math.round(span[i+1][0] - t1) : null;
       const h = S.hrBetween(t0, t1);
-      return { ...it, md: Math.round(md), sec: Math.max(0, Math.round(t1 - t0)), hr: h?.avg ?? null, hrMax: h?.max ?? null, restSec: rest, snapped: wi.includes(i), detected: true, pieces: pcs };
+      return { ...it, md: Math.round(md), sec: Math.max(0, Math.round(t1 - t0)), hr: h?.avg ?? null, hrMax: h?.max ?? null, restSec: rest, snapped: wi.includes(i), detected: true, t0: Math.round(t0), t1: Math.round(t1), pieces: pcs };
     });
     return { items: out, mode: 'efforts' };
   }
@@ -575,6 +575,53 @@ function rcRowsHTML(sp, rows, ts){
       <div style="text-align:right"><div class="num"><b>${fmtRcPace(sp, r.parts.length > 1 ? (r.sec/r.md*rcPer(sp)) : r.parts[0]?.pace)}</b><span class="tiny muted"> ${per}</span></div>
       ${r.parts.length === 1 && r.parts[0].k ? (t => t ? trendChip(t.d) : '')(rcTrend(sp, r.parts[0], ts, hist)) : ''}</div></div>`).join('')}</div>`;
 }
+/* ----- Recomposition : barre des blocs + courbes allure / FC avec la cible (fiche séance et écran de recomposition) ----- */
+const RC_COL = { echauff:'var(--z2)', calme:'var(--z2)', moyen:'var(--z3)', amplitude:'var(--z4)', educ:'var(--z4)', rapide:'var(--z5)', max:'var(--z6)' };
+const RC_H = { echauff:35, calme:35, educ:45, amplitude:55, moyen:60, rapide:85, max:100 };
+const RC_TOL = 5; // s/km : « dans les clous » si l'allure du bloc est à ±5 s de la cible
+function rcStreamSVG({ t, vals, lo, hi, invert, fmt, items, bands = [], color, h = 150 }){
+  const w = 680, L = 44, R = 8, T = 8, B = 20, iw = w - L - R, ih = h - T - B, t0 = t[0], t1 = t[t.length-1];
+  const X = x => L + (x - t0)/((t1 - t0) || 1)*iw, Y = v => { const f = (Math.min(hi, Math.max(lo, v)) - lo)/((hi - lo) || 1); return T + (invert ? f : 1 - f)*ih; };
+  let g = '';
+  for (const it of items || []) if (['rapide', 'max'].includes(it.pieces[0]?.int) && it.t1 > it.t0) g += `<rect x="${X(it.t0)}" y="${T}" width="${X(it.t1) - X(it.t0)}" height="${ih}" fill="var(--z5)" opacity=".1"/>`;
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo)*i/3, y = Y(v); g += `<line x1="${L}" x2="${w-R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${fmt(v)}</text>`; }
+  const step = (t1 - t0) > 3600 ? 900 : (t1 - t0) > 1500 ? 600 : 300;
+  for (let x = 0; x <= t1 - t0; x += step) g += `<text x="${X(t0 + x)}" y="${h-5}" text-anchor="middle">${Math.round(x/60)}'</text>`;
+  for (const b of bands) { g += `<rect x="${X(b.t0)}" y="${Math.min(Y(b.lo), Y(b.hi))}" width="${X(b.t1) - X(b.t0)}" height="${Math.max(2, Math.abs(Y(b.hi) - Y(b.lo)))}" fill="var(--z3)" opacity=".28"/>`;
+    if (b.avg != null) g += `<line x1="${X(b.t0)}" x2="${X(b.t1)}" y1="${Y(b.avg)}" y2="${Y(b.avg)}" stroke="var(--text)" stroke-width="2" stroke-dasharray="5 3"/>`; }
+  let d = '', pen = false;
+  for (let k = 0; k < t.length; k++) { const v = vals[k]; if (v == null) { pen = false; continue; } d += `${pen ? 'L' : 'M'}${X(t[k]).toFixed(1)},${Y(v).toFixed(1)}`; pen = true; }
+  g += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img">${g}</svg>`;
+}
+function rcVizHTML(sp, laps, res){
+  const S = Recomp.stream(laps); if (!S || S.t.length < 10) return '';
+  const per = rcPer(sp), t = S.t, d = S.d, n = t.length, vmin = sp === 'run' ? 0.8 : 0.25;
+  // allure lissée sur ±15 s ; arrêts = trous dans la courbe
+  const pace = new Array(n); let a = 0, b = 0;
+  for (let k = 0; k < n; k++) { while (t[k] - t[a] > 15) a++; if (b < k) b = k; while (b < n-1 && t[b+1] - t[k] <= 15) b++; const v = t[b] > t[a] ? (d[b] - d[a])/(t[b] - t[a]) : 0; pace[k] = v >= vmin ? per/v : null; }
+  const items = res?.items || [], work = items.filter(it => ['rapide', 'max'].includes(it.pieces[0]?.int) && it.md > 0 && it.t1 > it.t0);
+  const pv = pace.filter(v => v != null).sort((x, y) => x - y); if (pv.length < 10) return '';
+  const tg = work.map(it => it.tgt).filter(Boolean);
+  const lo = Math.min(pv[Math.floor(pv.length*0.03)], ...tg.map(x => x - RC_TOL)) - 8, hi = Math.min(pv[Math.floor(pv.length*0.9)] + 8, lo + (sp === 'run' ? 150 : 40)); // marche / arrêts : coupés en bas
+  const bands = work.map(it => ({ t0: it.t0, t1: it.t1, lo: it.tgt ? it.tgt - RC_TOL : null, hi: it.tgt ? it.tgt + RC_TOL : null, avg: it.sec/it.md*per })).map(b => b.lo == null ? { ...b, lo: b.avg, hi: b.avg } : b);
+  const unit = sp === 'run' ? '/km' : '/100 m', tot = t[n-1] - t[0] || 1;
+  // barre des blocs : largeur = durée, hauteur = intensité ; récups en gris
+  let bar = '';
+  if (items.length) { const seq = []; let cur = t[0];
+    for (const it of [...items].sort((x, y) => x.t0 - y.t0)) { if (it.t0 - cur > 5) seq.push({ dt: it.t0 - cur, h: 15, c: 'var(--z1)', lab: `récup ${fmtDur(it.t0 - cur)}` }); seq.push({ dt: Math.max(1, it.t1 - it.t0), h: RC_H[it.pieces[0]?.int] || 60, c: RC_COL[it.pieces[0]?.int] || 'var(--z3)', lab: `${it.pieces.map(Recomp.pieceLabel).join(' + ')} · ${fmtDur(it.t1 - it.t0)}` }); cur = Math.max(cur, it.t1); }
+    if (t[n-1] - cur > 5) seq.push({ dt: t[n-1] - cur, h: 15, c: 'var(--z1)', lab: 'fin' });
+    bar = `<div class="prof" style="height:56px;margin:6px 0 2px">${seq.map(x => `<div title="${esc(x.lab)}" style="flex:${x.dt/tot};height:${x.h}%;background:${x.c}"></div>`).join('')}</div>`; }
+  // verdict : blocs dans la cible
+  const judged = work.filter(it => it.tgt), inside = judged.filter(it => Math.abs(Math.round(it.sec/it.md*per - it.tgt)) <= RC_TOL);
+  const verdict = judged.length ? `<div class="note ${inside.length === judged.length ? 'ok' : inside.length ? '' : 'warn'}" style="margin:8px 0 0">${inside.length === judged.length ? '✅' : '⚠️'} ${inside.length}/${judged.length} bloc${judged.length > 1 ? 's' : ''} dans la cible (±${RC_TOL} s${unit})${judged.length - inside.length ? ' · ' + judged.filter(it => !inside.includes(it)).map(it => { const dv = Math.round(it.sec/it.md*per - it.tgt); return `${it.rep || 'bloc'} ${dv > 0 ? '+' : '−'}${Math.abs(dv)} s`; }).join(', ') : ''}</div>` : '';
+  const hrv = S.hr ? S.hr.filter(Boolean) : [];
+  const hrC = hrv.length > 10 ? (() => { const sv = [...hrv].sort((x, y) => x - y), l = sv[Math.floor(sv.length*0.02)] - 5, h = sv[sv.length-1] + 3;
+    return `<h3 style="margin:12px 0 0;font-size:14px">Fréquence cardiaque <span class="tiny muted">bpm · max ${sv[sv.length-1]}</span></h3>${rcStreamSVG({ t, vals: S.hr.map(v => v || null), lo: l, hi: h, fmt: v => Math.round(v), items, color: 'var(--z6)', h: 130 })}`; })() : '';
+  return `${bar}${verdict}
+    <h3 style="margin:12px 0 0;font-size:14px">Allure <span class="tiny muted">${unit} · plus haut = plus rapide${bands.some(b => b.avg != null) ? ' · tirets : ta moyenne du bloc' : ''}${tg.length ? ` · vert : cible ±${RC_TOL} s` : ''}</span></h3>
+    ${rcStreamSVG({ t, vals: pace, lo, hi, invert: true, fmt: v => fmtRcPace(sp, v), items, bands, color: 'var(--accent)' })}${hrC}`;
+}
 // résultat d'alignement -> lignes compactes (gardées avec la séance : affichables sans les données Intervals)
 function rcRows(sp, res){
   const per = rcPer(sp);
@@ -615,6 +662,7 @@ async function recompDlg(ref){
     last = { sport: sp, date: x.date, ts, text, planned: res.planned, measured: res.measured, rows: rcRows(sp, res), sum: Recomp.summarize(sp, res), at: Date.now() };
     const gap = res.allDist ? res.measured - res.planned : 0;
     out.innerHTML = skipNote + `<p class="small" style="margin:0 0 4px"><b>${items.length} blocs</b> · ${res.planned} m prévus · ${res.measured} m mesurés${res.mode === 'efforts' ? ` <span class="muted">· blocs repérés à tes changements d'allure</span>` : res.allDist && Math.abs(gap) > 0.05*res.planned ? ` <span class="muted">(écart ${gap > 0 ? '+' : ''}${gap} m réparti sur les blocs)</span>` : ''}</p>
+      ${rcVizHTML(sp, laps, res)}
       ${rcRowsHTML(sp, last.rows, ts)}
       <div class="row" style="margin-top:10px"><button class="btn primary" id="rcSave">Enregistrer</button></div>`;
     $('#rcSave').onclick = () => { (S.recomp ||= {})[ref] = last; save(); render(); toast('Séance recomposée enregistrée'); sportSessionDlg(ref); };
@@ -709,8 +757,17 @@ function sportSessionDlg(ref){
     <div class="grid4" style="margin:8px 0">${kpis.map(([l, v]) => `<div class="kpi"><div class="v num" style="font-size:22px">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
     ${chart ? `<h3 style="margin:12px 0 2px;font-size:14px">Allure sur tes ${hist.length} dernières séances</h3><p class="tiny muted" style="margin:0">Plus haut = plus rapide · point orange : cette séance.</p>${chart}` : ''}
     ${cmp}
+    ${sp === 'swim' || sp === 'run' ? `<div id="rcViz" data-ref="${esc(x.ref)}"></div>` : ''}
     ${sp === 'swim' || sp === 'run' ? (recompSavedHTML(x) || `<div class="row" style="margin-top:12px"><button class="btn" data-recomp="${esc(x.ref)}">🧩 Recomposer la séance</button><span class="tiny muted">bloc par bloc : séries, sprints, récup</span></div>`) : ''}
     <p class="tiny muted" style="margin-top:10px">Efficacité = mètres parcourus par battement cardiaque : à allure égale, elle monte quand tu progresses.</p>`);
+  if (sp === 'swim' || sp === 'run') rcVizFill(x);
+}
+// fiche séance : séance recomposée en barre + courbes allure / FC (détail Intervals chargé à la demande)
+async function rcVizFill(x){
+  const laps = await lapsFor(x), box = document.querySelector(`#rcViz[data-ref="${CSS.escape(x.ref)}"]`); if (!box || !laps?.s) return;
+  const saved = S.recomp?.[x.ref], items = saved?.text ? Recomp.parse(saved.text, x.sport) : [];
+  const res = items.length ? Recomp.align(items, laps, x.sport) : null;
+  box.innerHTML = `<h3 style="margin:14px 0 0;font-size:14px">${res ? '🧩 Déroulé de la séance' : 'Déroulé de la séance'}</h3>${res ? '' : '<p class="tiny muted" style="margin:0">Recompose la séance pour voir tes blocs et ta cible sur les courbes.</p>'}` + rcVizHTML(x.sport, laps, res);
 }
 document.addEventListener('click', e => { const r = e.target.closest('[data-ssess]'); if (r) sportSessionDlg(r.dataset.ssess); });
 document.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const r = e.target.closest?.('[data-ssess]'); if (r) { e.preventDefault(); sportSessionDlg(r.dataset.ssess); } });

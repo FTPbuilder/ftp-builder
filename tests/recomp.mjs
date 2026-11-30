@@ -106,4 +106,9 @@ await pg.evaluate(() => recompDlg('w:2026-10-30T12:13:00+01:00')); await pg.wait
 await pg.fill('#rcText', "2000 échauffement\n3x2000 3'55 2 min récup\n2300 retour au calme"); await pg.tap('#rcGo'); await pg.waitForTimeout(200);
 const runRows = await pg.locator('#rcOut .hist').allInnerTexts();
 assert(runRows.length === 5 && /4'00/.test(runRows[1]) && !/3'00/.test(runRows[1]) && /cible 3'55\/km/.test(runRows[1]), `course : 4'00 et cible 3'55 affichés (${runRows[1]?.replace(/\s+/g, ' ')})`);
+// fiche séance : barre des blocs + courbes allure / FC, verdict cible
+await pg.tap('#rcSave'); await pg.waitForTimeout(400);
+assert(await pg.locator('#rcViz .prof div').count() === 7 && await pg.locator('#rcViz svg').count() === 2, 'fiche course : barre des 5 blocs + 2 récups, courbes allure et FC');
+assert(/3\/3 blocs dans la cible/.test(await pg.locator('#rcViz').innerText()), 'fiche course : 3/3 blocs dans la cible');
+await pg.locator('#rcViz').screenshot({ path: (process.env.SCRATCH || '.') + '/recomp-run.png' });
 console.log('errs', errs); if (errs.length) process.exitCode = 1; await b.close();
