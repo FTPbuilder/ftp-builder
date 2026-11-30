@@ -351,11 +351,22 @@ const Recomp = (() => {
   function restSec(m){ const a = +m[1]; if (m[2] != null) return a*60 + +m[2]; if (m[3]) return a*60; if (m[4]) return a; return a <= 5 ? a*60 : a; }
 
   // une ligne -> liste d'items (un item = ce qui se nage d'une traite, avec ses morceaux et le repos qui suit)
+  // allure cible (course) : « à 4'05 », « 3'55/km », ou « 3'55 » suivi d'une récup à part (« 2000 3'55 2 min récup »)
+  // « 1'30 récup » reste une récup ; une allure cible sans intensité écrite fait du bloc un bloc rapide
   function parseLine(raw, sport){
+    const ctx = {}, xs = parseLine0(raw, sport, ctx);
+    if (ctx.tgt != null) for (const x of xs) { x.tgt = ctx.tgt; x.pieces = x.pieces.map(pc => pc.int === 'moyen' ? { ...pc, int: 'rapide' } : pc); }
+    return xs;
+  }
+  function parseLine0(raw, sport, ctx){
     // « 500pull », « 4x100plaquettes », « 10sec » : on décolle chiffres et lettres
     let t = norm(raw).replace(/[()]/g, ' ').replace(/(\d)([a-z])/g, '$1 $2').replace(/\s+/g, ' ').trim();
     if (!t) return [];
-    t = t.replace(/\ba\s*\d+\s*['’´′]\s*\d{2}\b(\s*\/\s*km)?/g, ' '); // allure cible « à 4'05 » : ignorée
+    t = t.replace(/\ba\s*(\d+)\s*['’´′]\s*(\d{2})\b(\s*\/\s*km)?/g, (_, m, s) => { ctx.tgt = +m*60 + +s; return ' '; });
+    if (sport === 'run' && ctx.tgt == null) {
+      const pm = t.match(/(^|\s)([2-9])\s*['’´′]\s*(\d{2})(?![\d'’´′])(\s*\/\s*km)?(?!\s*(?:de\s+)?(?:r[ée]cup|repos|rest))/);
+      if (pm && (pm[4] || /\b(r[ée]cup\w*|repos|rest)\b/.test(t.replace(pm[0], ' ')))) { ctx.tgt = +pm[2]*60 + +pm[3]; t = t.replace(pm[0], ' ').replace(/\s+/g, ' ').trim(); }
+    }
     // séries en temps (course) : « 3x10 min seuil », « 15 min échauffement »
     const tm = t.match(/^(?:(\d+)\s*[x×*]\s*)?(\d+)\s*(?:min|mn|['’´′])(?:\s*(\d{1,2}))?(?![a-z0-9])/);
     let timed = null;
@@ -422,12 +433,35 @@ const Recomp = (() => {
     return { t, d, dt, total: d[d.length-1], plateaus, timeAt, hrBetween, lapTol: 30 };
   }
 
+  // course : les récups sont actives (marche, footing), la montre ne s'arrête pas -> on repère les blocs de travail
+  // aux changements de vitesse : seuil balayé, on garde celui (le plus central) qui donne autant d'efforts que de blocs de travail
+  const OFF = ['echauff', 'calme', 'educ'];
+  function efforts(S, works){
+    const t = S.t, d = S.d, n = t.length; if (n < 20 || !works.length) return null;
+    const v = new Array(n); let a = 0, b = 0; // vitesse lissée sur ±10 s
+    for (let k = 0; k < n; k++) { while (t[k] - t[a] > 10) a++; if (b < k) b = k; while (b < n-1 && t[b+1] - t[k] <= 10) b++; v[k] = t[b] > t[a] ? (d[b] - d[a])/(t[b] - t[a]) : 0; }
+    const dW = works.filter(w => w.d > 0).map(w => w.d), tW = works.filter(w => !w.d && w.dur).map(w => w.dur);
+    const minD = dW.length ? 0.5*Math.min(...dW) : Infinity, minT = tW.length ? 0.5*Math.min(...tW) : Infinity;
+    const segsAt = th => {
+      const raw = []; let s = -1;
+      for (let k = 0; k < n; k++) { const f = v[k] >= th; if (f && s < 0) s = k; if (s >= 0 && (!f || k === n-1)) { raw.push([s, f ? k : k-1]); s = -1; } }
+      const m = []; for (const g of raw) { const p = m[m.length-1]; if (p && t[g[0]] - t[p[1]] < 20) p[1] = g[1]; else m.push([...g]); } // trous < 20 s : même effort
+      return m.filter(([i, j]) => t[j] - t[i] >= 30 && (d[j] - d[i] >= minD || t[j] - t[i] >= minT));
+    };
+    const sv = v.filter(x => x > 0.5).sort((x, y) => x - y); if (sv.length < 20) return null;
+    const ok = [];
+    for (let q = 0.2; q <= 0.98; q += 0.01) { const th = sv[Math.floor(q*(sv.length-1))]; if (segsAt(th).length === works.length) ok.push(th); }
+    if (!ok.length) return null;
+    return segsAt(ok[Math.floor(ok.length/2)]).map(([i, j]) => [t[i], t[j]]);
+  }
+
   // aligne les items sur le flux : chaque frontière se cale sur le palier (repos) le plus proche, sinon coupe à la distance (ou au temps)
-  function align(items, laps){
+  function align(items, laps, sport){
     const S = stream(laps); if (!S || !items.length) return null;
     const planned = items.reduce((s, x) => s + x.d, 0), allDist = items.every(x => x.d > 0);
-    const r = allDist && planned ? S.total/planned : 1; // compteur de longueurs qui sur/sous-compte : on répartit l'écart
     const distAt = tt => { const t = S.t, d = S.d; for (let k = 1; k < t.length; k++) if (t[k] >= tt) { const f = (tt - t[k-1])/((t[k] - t[k-1]) || 1); return d[k-1] + f*(d[k] - d[k-1]); } return S.total; };
+    if (sport === 'run') { const r = alignEfforts(items, S, distAt); if (r) return { ...r, planned, measured: Math.round(S.total), ratio: 1, allDist }; }
+    const r = allDist && planned ? S.total/planned : 1; // compteur de longueurs qui sur/sous-compte : on répartit l'écart
     let pos = 0; const out = [];
     items.forEach((it, k) => {
       const last = k === items.length - 1;
@@ -462,6 +496,35 @@ const Recomp = (() => {
     });
     return { items: out, planned, measured: Math.round(S.total), ratio: r, allDist };
   }
+  // course : blocs de travail = efforts repérés ; le reste (échauffement, récups écrites, retour au calme) remplit les trous
+  function alignEfforts(items, S, distAt){
+    const wi = items.map((x, i) => OFF.includes(x.pieces[0]?.int) ? -1 : i).filter(i => i >= 0);
+    if (!wi.length || (wi.length < 2 && wi.length === items.length)) return null;
+    const segs = efforts(S, wi.map(i => items[i])); if (!segs) return null;
+    const T0 = S.t[0], T1 = S.t[S.t.length-1], span = {};
+    wi.forEach((i, j) => { span[i] = segs[j]; });
+    // trous entre efforts : partagés entre les items écrits à cet endroit (au prorata de la distance ou de la durée prévue)
+    const bounds = [-1, ...wi, items.length];
+    for (let g = 0; g + 1 < bounds.length; g++) {
+      const lo = bounds[g], hi = bounds[g+1], ids = []; for (let i = lo + 1; i < hi; i++) ids.push(i);
+      if (!ids.length) continue;
+      const ta = lo < 0 ? T0 : span[lo][1], tb = hi >= items.length ? T1 : span[hi][0];
+      const da = distAt(ta), db = distAt(tb), w = ids.map(i => items[i].d || items[i].dur || 1), W = w.reduce((s, x) => s + x, 0);
+      let cur = da; ids.forEach((i, k) => { const nx = k === ids.length - 1 ? db : cur + (db - da)*w[k]/W; span[i] = [k === 0 ? ta : S.timeAt(cur), k === ids.length - 1 ? tb : S.timeAt(nx)]; cur = nx; });
+    }
+    const out = items.map((it, i) => {
+      const [t0, t1] = span[i], d0 = distAt(t0), d1 = distAt(t1), md = d1 - d0;
+      const w = it.pieces.map(pc => pc.d || pc.dur || 1), W = w.reduce((a, x) => a + x, 0);
+      let cur = d0; const pcs = it.pieces.map((pc, j) => { const a = cur, b = j === it.pieces.length - 1 ? d1 : cur + md*w[j]/W; cur = b;
+        const ta = j === 0 ? t0 : S.timeAt(a), tb = j === it.pieces.length - 1 ? t1 : S.timeAt(b); const h = S.hrBetween(ta, tb);
+        return { ...pc, md: Math.round(b - a), sec: Math.max(0, Math.round(tb - ta)), hr: h?.avg ?? null, hrMax: h?.max ?? null }; });
+      // récup : le trou jusqu'à l'effort suivant quand aucune ligne n'est écrite entre les deux
+      const nxt = items[i+1], rest = span[i+1] && wi.includes(i) && nxt && wi.includes(i+1) ? Math.round(span[i+1][0] - t1) : null;
+      const h = S.hrBetween(t0, t1);
+      return { ...it, md: Math.round(md), sec: Math.max(0, Math.round(t1 - t0)), hr: h?.avg ?? null, hrMax: h?.max ?? null, restSec: rest, snapped: wi.includes(i), detected: true, pieces: pcs };
+    });
+    return { items: out, mode: 'efforts' };
+  }
 
   // clé de comparaison d'un morceau : sport · distance · intensité · accessoires
   const keyOf = (sport, pc) => [sport, pc.d || `${pc.dur}s`, pc.int, ...(pc.tags || []).slice().sort()].join('|');
@@ -491,7 +554,7 @@ async function lapsFor(x){
   } catch (e) { console.warn('laps', e); return null; }
 }
 const rcPer = sp => sp === 'run' ? 1000 : 100;
-const fmtRcPace = (sp, s100) => s100 == null ? '—' : `${Math.floor(s100/60)}'${String(Math.round(s100 % 60) % 60).padStart(2, '0')}`;
+const fmtRcPace = (sp, s100) => { if (s100 == null) return '—'; const x = Math.round(s100); return `${Math.floor(x/60)}'${String(x % 60).padStart(2, '0')}`; }; // arrondi d'abord : 239,7 s -> 4'00 (et non 3'00)
 // historique des morceaux : toutes les recompositions enregistrées, triées par date
 function rcHistory(sp){
   const out = [];
@@ -507,6 +570,7 @@ function rcRowsHTML(sp, rows, ts){
   const hist = rcHistory(sp), per = sp === 'run' ? '/km' : '/100 m';
   return `<div class="rc-rows">${rows.map(r => `<div class="hist" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(r.lab)}</b>${r.rep ? ` <span class="tiny muted">${esc(r.rep)}</span>` : ''}
       <div class="tiny muted">${r.md} m · ${fmtDur(r.sec)}${r.hr ? ` · ${r.hr} bpm` : ''}${r.rest ? ` · récup ${Recomp.fmtSec(r.rest)}` : ''}</div>
+      ${r.tgt && r.md > 0 ? (dv => `<div class="tiny muted">cible ${fmtRcPace(sp, r.tgt)}${per} · <b style="color:var(--text)">${dv > 0 ? '+' : dv < 0 ? '−' : '±'}${Math.abs(dv)} s</b></div>`)(Math.round(r.sec/r.md*1000 - r.tgt)) : ''}
       ${r.parts.length > 1 ? `<div class="tiny muted">${r.parts.map(p => `${esc(p.lab)} <b class="num" style="color:var(--text)">${fmtRcPace(sp, p.pace)}</b>`).join(' · ')}</div>` : ''}</div>
       <div style="text-align:right"><div class="num"><b>${fmtRcPace(sp, r.parts.length > 1 ? (r.sec/r.md*rcPer(sp)) : r.parts[0]?.pace)}</b><span class="tiny muted"> ${per}</span></div>
       ${r.parts.length === 1 && r.parts[0].k ? (t => t ? trendChip(t.d) : '')(rcTrend(sp, r.parts[0], ts, hist)) : ''}</div></div>`).join('')}</div>`;
@@ -514,7 +578,7 @@ function rcRowsHTML(sp, rows, ts){
 // résultat d'alignement -> lignes compactes (gardées avec la séance : affichables sans les données Intervals)
 function rcRows(sp, res){
   const per = rcPer(sp);
-  return res.items.map(it => ({ lab: it.pieces.map(Recomp.pieceLabel).join(' + '), rep: it.rep || '', md: it.md, sec: it.sec, hr: it.hr, rest: it.restSec,
+  return res.items.map(it => ({ lab: it.pieces.map(Recomp.pieceLabel).join(' + '), rep: it.rep || '', md: it.md, sec: it.sec, hr: it.hr, rest: it.restSec, tgt: it.tgt ?? null,
     parts: it.pieces.map(pc => ({ lab: Recomp.pieceLabel(pc), k: pc.md > 0 && pc.sec > 0 ? Recomp.keyOf(sp, pc) : null, pace: pc.md > 0 && pc.sec > 0 ? Math.round(pc.sec/pc.md*per*10)/10 : null })) }));
 }
 function recompSavedHTML(x){
@@ -531,7 +595,7 @@ async function recompDlg(ref){
   const sp = x.sport, saved = S.recomp?.[ref];
   openDlg(`<span class="muted small">${fmtDate(x.date)} · ${x.km ? (sp === 'swim' ? Math.round(x.km*1000) + ' m' : x.km.toFixed(1).replace('.', ',') + ' km') : ''} · ${fmtDur(x.min*60)}</span>
     <h2 style="margin:6px 0">🧩 Recomposer la séance</h2>
-    <p class="tiny muted" style="margin:0 0 8px">Une ligne par bloc, comme sur ton carnet : « 4x200 pull plaquettes 1 amplitude 2e rapide », « 75 à fond 25 calme 10'' récup »${sp === 'run' ? ", « 3x10 min seuil 2 min récup »" : ''}. L'app découpe ta séance aux arrêts enregistrés par la montre.</p>
+    <p class="tiny muted" style="margin:0 0 8px">Une ligne par bloc, comme sur ton carnet : « 4x200 pull plaquettes 1 amplitude 2e rapide », « 75 à fond 25 calme 10'' récup »${sp === 'run' ? ", « 3x10 min seuil 2 min récup », « 3x2000 3'55 2 min récup »" : ''}. ${sp === 'run' ? "L'app repère tes blocs rapides à tes changements d'allure." : "L'app découpe ta séance aux arrêts enregistrés par la montre."}</p>
     <textarea id="rcText" rows="9" placeholder="${esc(RC_EX[sp] || RC_EX.swim)}" style="font-size:15px">${esc(saved?.text || '')}</textarea>
     <div class="row" style="margin-top:8px"><button class="btn primary" id="rcGo">Analyser</button>${saved ? `<button class="btn ghost" id="rcDel">Supprimer</button>` : ''}</div>
     <div id="rcOut" style="margin-top:10px"></div>`);
@@ -545,12 +609,12 @@ async function recompDlg(ref){
     if (!items.length) { out.innerHTML = `<div class="note warn">Je n'ai reconnu aucun bloc : commence chaque ligne par une distance (« 200 ») ou une série (« 4x100 »).</div>`; return; }
     const skip = Recomp.unparsed(text, sp);
     const skipNote = skip.length ? `<div class="note warn" style="margin:0 0 8px">Ligne${skip.length > 1 ? 's' : ''} non reconnue${skip.length > 1 ? 's' : ''}, ignorée${skip.length > 1 ? 's' : ''} : ${skip.map(l => `« ${esc(l)} »`).join(', ')}. Commence par une distance (« 200 pull ») ou une série (« 4x100 »).</div>` : '';
-    const res = laps?.s ? Recomp.align(items, laps) : null;
+    const res = laps?.s ? Recomp.align(items, laps, sp) : null;
     const ts = Math.floor(Date.parse(ref.slice(2))/1000);
     if (!res) { out.innerHTML = skipNote + `<p class="small">${items.length} bloc${items.length > 1 ? 's' : ''} reconnu${items.length > 1 ? 's' : ''} · ${items.reduce((s, i) => s + i.d, 0)} m prévus</p>` + items.map(i => `<div class="hist"><div style="flex:1">${esc(i.pieces.map(Recomp.pieceLabel).join(' + '))} <span class="tiny muted">${esc(i.rep || '')}</span></div></div>`).join(''); return; }
     last = { sport: sp, date: x.date, ts, text, planned: res.planned, measured: res.measured, rows: rcRows(sp, res), sum: Recomp.summarize(sp, res), at: Date.now() };
     const gap = res.allDist ? res.measured - res.planned : 0;
-    out.innerHTML = skipNote + `<p class="small" style="margin:0 0 4px"><b>${items.length} blocs</b> · ${res.planned} m prévus · ${res.measured} m mesurés${res.allDist && Math.abs(gap) > 0.05*res.planned ? ` <span class="muted">(écart ${gap > 0 ? '+' : ''}${gap} m réparti sur les blocs)</span>` : ''}</p>
+    out.innerHTML = skipNote + `<p class="small" style="margin:0 0 4px"><b>${items.length} blocs</b> · ${res.planned} m prévus · ${res.measured} m mesurés${res.mode === 'efforts' ? ` <span class="muted">· blocs repérés à tes changements d'allure</span>` : res.allDist && Math.abs(gap) > 0.05*res.planned ? ` <span class="muted">(écart ${gap > 0 ? '+' : ''}${gap} m réparti sur les blocs)</span>` : ''}</p>
       ${rcRowsHTML(sp, last.rows, ts)}
       <div class="row" style="margin-top:10px"><button class="btn primary" id="rcSave">Enregistrer</button></div>`;
     $('#rcSave').onclick = () => { (S.recomp ||= {})[ref] = last; save(); render(); toast('Séance recomposée enregistrée'); sportSessionDlg(ref); };

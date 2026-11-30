@@ -50,6 +50,20 @@ assert(Recomp.unparsed("500 pull\nnotes du coach\n200", 'swim').join() === 'note
   assert(r9.items.map(x => x.md).join() === '500,100,350,1050,200' && r9.items[2].snapped && r9.items[3].snapped, `blocs calés sur les arrêts montre (${r9.items.map(x => x.md)})`);
   assert(Math.abs(r9.items[3].sec - 1009) < 6, '1050 pull ≈ 16\'49 comme la montre'); }
 
+// course du 30/11 (Apple Watch via Intervals) : 3x2000 en récup marchée, pas d'arrêt montre -> blocs repérés aux changements d'allure
+{ const laps = JSON.parse(fs.readFileSync(new URL('./fixtures/run-3x2km.json', import.meta.url), 'utf8'));
+  const its = Recomp.parse("2000 échauffement\n2000 3’55 2 min récup\n2000 3’55 2 min récup\n2000 3’55 2 min récup\n2300 retour au calme", 'run');
+  assert(its[1].tgt === 235 && its[1].rest === 120 && its[1].pieces[0].int === 'rapide', "« 2000 3'55 2 min récup » : allure cible 3'55, récup 2 min, bloc rapide");
+  assert(Recomp.parse("6x400 1'30 récup", 'run')[0].rest === 90 && Recomp.parse("6x400 1'30 récup", 'run')[0].tgt == null, "« 1'30 récup » reste une récup");
+  const r = Recomp.align(its, laps, 'run'), w = r.items.slice(1, 4), pace = x => x.sec/x.md*1000;
+  assert(r.mode === 'efforts', 'course : mode efforts');
+  assert(w.every(x => pace(x) > 232 && pace(x) < 243), `3 blocs à ≈ 3'55–4'00 /km (${w.map(x => pace(x).toFixed(0))})`);
+  assert(w.every(x => x.md > 1850 && x.md < 2100) && w.every(x => x.hr >= 174), `blocs ≈ 2 km, FC ≥ 174 (${w.map(x => x.md)})`);
+  assert(r.items[1].restSec > 100 && r.items[1].restSec < 170 && r.items[2].restSec > 100 && r.items[2].restSec < 170, `récups ≈ 2 min (${r.items[1].restSec}, ${r.items[2].restSec})`);
+  assert(pace(r.items[0]) > 270 && pace(r.items[4]) > 300, 'échauffement et retour au calme plus lents');
+  const rt = Recomp.align(Recomp.parse("10 min échauffement\n3x8 min seuil 2 min récup\n12 min calme", 'run'), laps, 'run');
+  assert(rt.mode === 'efforts' && rt.items.slice(1, 4).every(x => pace(x) < 245), 'même séance écrite en temps : 3 blocs seuil retrouvés'); }
+
 // écran
 const pw = (await import('module')).createRequire(process.env.PW_REQUIRE || '/opt/npm-tools/node_modules/x.js')('playwright');
 const b = await pw.chromium.launch(); const ctx = await b.newContext({ ...pw.devices['iPhone 13'] });
@@ -86,4 +100,10 @@ assert(/Progression par bloc/.test(trk) && /200 m · rapide · pull · plaquette
 await pg.locator('#todayPane .card').nth(1).screenshot({ path:'recomp-card.png' });
 const st = await pg.evaluate(() => JSON.parse(localStorage.getItem('ftpb_state_v1')).recomp);
 assert(Object.keys(st).length === 2 && st['w:2026-11-03T05:57:39.000Z'].sum.length >= 16, 'recomposition sauvegardée dans l\'état');
+// course : allure arrondie correctement (239,7 s/km -> 4'00) et écart à la cible affiché
+await pg.evaluate(([l]) => { window.lapsFor = async () => l; }, [JSON.parse(fs.readFileSync(new URL('./fixtures/run-3x2km.json', import.meta.url), 'utf8'))]);
+await pg.evaluate(() => recompDlg('w:2026-10-30T12:13:00+01:00')); await pg.waitForTimeout(200);
+await pg.fill('#rcText', "2000 échauffement\n3x2000 3'55 2 min récup\n2300 retour au calme"); await pg.tap('#rcGo'); await pg.waitForTimeout(200);
+const runRows = await pg.locator('#rcOut .hist').allInnerTexts();
+assert(runRows.length === 5 && /4'00/.test(runRows[1]) && !/3'00/.test(runRows[1]) && /cible 3'55\/km/.test(runRows[1]), `course : 4'00 et cible 3'55 affichés (${runRows[1]?.replace(/\s+/g, ' ')})`);
 console.log('errs', errs); if (errs.length) process.exitCode = 1; await b.close();
