@@ -148,7 +148,10 @@ const Ride = (() => {
     let msg = 'Invitation déclinée';
     if (data === 'accepted_workout') { const r = addToPlan(i); msg = r ? `Séance ajoutée le ${fmtShort(i.ride_date)}${r.moved ? ` · « ${WORKOUTS[r.moved.s.workoutId].name} » reportée au ${fmtShort(r.moved.to)}` : ''}` : 'Séance acceptée'; }
     else if (data === 'accepted_free') msg = `C'est noté : vous roulez ensemble le ${fmtShort(i.ride_date)}`;
-    closeDlg(); toast(msg); badge(); render(); setTimeout(maybeAsk, 400);
+    closeDlg(); toast(msg); badge();
+    // sortie déjà faite (invitation du jour ou de la veille) : on partage tout de suite sa trace, le rejeu est prêt sans attendre
+    if (data !== 'declined' && i.ride_date <= todayISO()) { try { await publish(i); } catch (e) { console.warn('ride publish', e); } }
+    render(); setTimeout(maybeAsk, 400);
   }
 
   /* ---------- inviter ---------- */
