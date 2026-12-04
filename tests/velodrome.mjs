@@ -2,7 +2,7 @@
 // repli en vue de dessus sans WebGL.
 const pw = (await import('module')).createRequire(process.env.PW_REQUIRE || '/opt/npm-tools/node_modules/x.js')('playwright');
 const out = process.env.SCRATCH || '.';
-const assert = (c, m) => { if (!c) { console.error('ÉCHEC', m); process.exitCode = 1; } else console.log('ok', m); };
+const fails = [], assert = (c, m) => { if (!c) { console.error('ÉCHEC', m); fails.push(m); process.exitCode = 1; } else console.log('ok', m); };
 const b = await pw.chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); const ctx = await b.newContext({ ...pw.devices['iPhone 13'] });
 const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (/warn|error/.test(m.type()) && !/GL Driver|GPU stall/.test(m.text())) console.log('[console]', m.type(), m.text().slice(0, 300)); });
 for (const f of ['build/three.min.js', 'examples/js/controls/OrbitControls.js', 'examples/js/environments/RoomEnvironment.js', 'examples/js/loaders/GLTFLoader.js', 'examples/js/loaders/DRACOLoader.js', 'examples/js/libs/meshopt_decoder.js'])
@@ -55,4 +55,5 @@ assert(k2.kind === '2d' && k2.dots === 2 && k2.cam, 'sans WebGL : vue de dessus 
 assert(/vitesse enregistrée/.test(k2.rowB), 'sans capteur de puissance : « vitesse enregistrée »');
 await pg.evaluate(() => document.getElementById('fsDlg').close());
 assert(!errs.length, 'aucune erreur JS ' + errs.join(' | '));
+if (fails.length) console.error('ÉCHECS :', fails.join(' | ')); // en dernier : visible dans le résumé de run-all
 await b.close();

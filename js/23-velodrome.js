@@ -185,7 +185,7 @@ const Velodrome = (() => {
   }
   function loop(now){
     raf = requestAnimationFrame(loop); if (!st || !view) return;
-    const dt = Math.min(.5, Math.max(0, (now - (st.last || now))/1000)); st.last = now; // temps réel même si l'appareil affiche peu d'images
+    const dt = Math.min(2, Math.max(0, (now - (st.last || now))/1000)); st.last = now; // temps réel même si l'appareil affiche peu d'images
     if (st.playing) { st.t = Math.min(st.Tend, st.t + dt*st.speed); if (st.t >= st.Tend) st.playing = false; st.dirty = true; }
     if (st.dirty || view.mode === 'over') { view.draw(stateAt(st.t), st.playing ? dt : Math.min(dt, .05)); st.dirty = false; hud(); }
   }
