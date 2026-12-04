@@ -42,6 +42,7 @@ pending ──(date + 7 j)─▶ expirée (calculé, plus de transition possible
 | `duration_s`, `distance_km` | numeric | |
 | `weight_kg` | numeric | 30–200, poids du profil au moment du partage |
 | `pw`, `hr`, `spd` | jsonb null | tableaux de nombres, ≤ 400 valeurs chacun ; au moins `pw` ou `spd` |
+| `bike` | jsonb null | `{ model, look }` du vélo principal du Garage (maquette 3D), < 2 Ko |
 | `updated_at` | timestamptz | |
 
 - PK (`invite_id`, `user_id`).
@@ -50,7 +51,7 @@ pending ──(date + 7 j)─▶ expirée (calculé, plus de transition possible
 ## État local `S` (user_state)
 
 - `S.plan[]` : une séance ajoutée par acceptation porte `rideInvite: <id>` (permet de la retirer si l'inviteur annule avant le jour J et de l'afficher « avec Thomas » dans le calendrier).
-- `S.rideLinks` : `{ [inviteId]: { activityId, manual: bool } }` — sortie associée choisie (auto ou manuelle).
+- `S.rideLinks` : `{ [inviteId]: { activityId, manual: bool, pub } }` — sortie associée (auto ou manuelle) et signature de la dernière trace publiée.
 - Aucun cache des traces de l'ami dans `S` (elles restent lisibles seulement tant que l'amitié existe).
 
 ## Source de rejeu (en mémoire, module vélodrome)

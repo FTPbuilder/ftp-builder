@@ -4,7 +4,7 @@
 -- Tout est annulé à la fin : l'exception finale renvoie le rapport et fait un ROLLBACK. Aucune donnée réelle n'est touchée.
 do $t$
 declare
-  A uuid := 'aaaaaaaa-0000-4000-8000-00000000000a'; B uuid := 'bbbbbbbb-0000-4000-8000-00000000000b';
+  A uuid := 'aaaaaaaa-0000-4000-8000-00000000000a'; B uuid := 'bbbbbbbb-0000-4000-8000-00000000000b'; C uuid := 'cccccccc-0000-4000-8000-00000000000c'; iB uuid;
   r text := ''; n int; cB uuid; t text[]; who text; i int := 0; ins text;
   -- table | colonne propriétaire | insertion (%1$s = propriétaire, %2$s = nombre) | mise à jour
   tbl text[][] := array[
@@ -25,15 +25,22 @@ declare
     ['gpx_book','user_id',$$(user_id,track_id,data) values ('%1$s','t%2$s','{}')$$,$$data='{"x":1}'$$],
     ['members','user_id',$$(user_id,display_name,searchable) values ('%1$s','Testeur%2$s',false)$$,$$display_name='Pirate'$$],
     ['shared_challenges','owner',$$(owner,kind,name,unit,start_date,end_date) values ('%1$s','renfo','Defi%2$s','reps',current_date,current_date+30)$$,$$name='Pirate'$$],
-    ['challenge_members','user_id','',$$progress=999$$]];
+    ['challenge_members','user_id','',$$progress=999$$],
+    ['ride_invites','from_user',$$(from_user,to_user,ride_date,kind) values ('%1$s','cccccccc-0000-4000-8000-00000000000c',current_date + (%2$s %% 97),'free')$$,$$status='cancelled'$$],
+    ['ride_tracks','user_id','',$$weight_kg=199$$]];
 begin
   insert into auth.users(id,aud,role,email,instance_id) values
     (A,'authenticated','authenticated','isolation-a@test.invalid','00000000-0000-0000-0000-000000000000'),
-    (B,'authenticated','authenticated','isolation-b@test.invalid','00000000-0000-0000-0000-000000000000');
+    (B,'authenticated','authenticated','isolation-b@test.invalid','00000000-0000-0000-0000-000000000000'),
+    (C,'authenticated','authenticated','isolation-c@test.invalid','00000000-0000-0000-0000-000000000000');
   foreach t slice 1 in array tbl loop i := i + 1;
     if t[3] <> '' then execute format('insert into public.%I ', t[1]) || format(t[3], B, 900000 + i); end if; end loop;
   select id into cB from public.shared_challenges where owner = B;
   insert into public.challenge_members(challenge_id,user_id,status) values (cB,B,'joined');
+  -- sortie à deux B + C acceptée, avec la trace de B
+  insert into public.friendships(a,b,status) values (B,C,'accepted');
+  insert into public.ride_invites(from_user,to_user,ride_date,kind,status) values (B,C,current_date + 200,'free','accepted_free') returning id into iB;
+  insert into public.ride_tracks(invite_id,user_id,start_ts,sample_secs,duration_s,weight_kg,pw) values (iB,B,1,3600,3600,70,'[200]');
 
   foreach who in array array['A','anon'] loop
     perform set_config('role', case when who = 'A' then 'authenticated' else 'anon' end, true);
@@ -77,6 +84,14 @@ begin
     exception when others then r := r || format('OK   %s demande d''ami au nom de B (refusé %s)', who, sqlstate) || chr(10); end;
     begin insert into public.challenge_members(challenge_id,user_id,status) values (cB,A,'joined'); r := r || format('FAIL %s s''ajoute au défi de B', who) || chr(10);
     exception when others then r := r || format('OK   %s s''ajoute au défi de B (refusé %s)', who, sqlstate) || chr(10); end;
+    begin perform public.ride_invite_cancel(iB); r := r || format('FAIL %s annule l''invitation de B', who) || chr(10);
+    exception when others then r := r || format('OK   %s annule l''invitation de B (refusé %s)', who, sqlstate) || chr(10); end;
+    begin perform public.ride_invite_respond(iB, 'free'); r := r || format('FAIL %s répond à l''invitation de B', who) || chr(10);
+    exception when others then r := r || format('OK   %s répond à l''invitation de B (refusé %s)', who, sqlstate) || chr(10); end;
+    begin perform public.ride_invite_create(B, current_date + 1, 'free', null, null, null); r := r || format('FAIL %s invite B sans être ami', who) || chr(10);
+    exception when others then r := r || format('OK   %s invite B sans être ami (refusé %s)', who, sqlstate) || chr(10); end;
+    begin insert into public.ride_tracks(invite_id,user_id,start_ts,sample_secs,duration_s,weight_kg,pw) values (iB,A,1,60,60,70,'[1]'); r := r || format('FAIL %s glisse une trace dans la sortie de B', who) || chr(10);
+    exception when others then r := r || format('OK   %s glisse une trace dans la sortie de B (refusé %s)', who, sqlstate) || chr(10); end;
     perform set_config('role', 'postgres', true);
   end loop;
   raise exception 'RAPPORT%', chr(10) || r;
