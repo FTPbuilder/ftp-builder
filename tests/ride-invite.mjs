@@ -14,6 +14,7 @@ const db = {
   ride_invites: [
     { id: 'inv-workout', from_user: A, to_user: B, ride_date: day(2), kind: 'workout', workout_id: 'ss_3x12', workout_name: 'Sweet spot 3×12', duration_s: 3900, mode: 'replay', status: 'pending', created_at: '2026-12-06T10:00:00Z' },
     { id: 'inv-free', from_user: A, to_user: B, ride_date: day(4), kind: 'free', workout_id: null, workout_name: null, duration_s: null, mode: 'replay', status: 'pending', created_at: '2026-12-06T11:00:00Z' },
+    { id: 'inv-today', from_user: A, to_user: B, ride_date: day(0), kind: 'free', workout_id: null, workout_name: null, duration_s: null, mode: 'replay', status: 'pending', created_at: '2026-12-07T07:30:00Z' },
     { id: 'inv-old', from_user: A, to_user: B, ride_date: day(-8), kind: 'free', workout_id: null, workout_name: null, duration_s: null, mode: 'replay', status: 'pending', created_at: '2026-11-28T11:00:00Z' },
     { id: 'inv-past', from_user: A, to_user: B, ride_date: day(-1), kind: 'free', workout_id: null, workout_name: null, duration_s: null, mode: 'replay', status: 'accepted_free', created_at: '2026-12-01T11:00:00Z' }],
   ride_tracks: [{ invite_id: 'inv-past', user_id: A, start_ts: Math.floor(Date.parse(day(-1) + 'T17:05:00Z')/1000), sample_secs: 3600, duration_s: 3600, distance_km: 36, weight_kg: 72, pw: Array(300).fill(215), hr: Array(300).fill(148), spd: null, bike: { model: 'aero', look: { paint: 'ciel' } } }],
@@ -59,6 +60,8 @@ await pg.addInitScript(({ B, TODAY, day }) => {
   const ts = Math.floor(Date.parse(D(-1) + 'T18:10:00Z')/1000);
   const activities = [{ id: 'act-y', date: D(-1), name: 'Sortie du soir', durationS: 3720, indoor: true, hasPower: true, tss: 60, np: 225, source: 'intervals', startTs: ts, distanceKm: 37.4,
     pwSample: Array.from({ length: 300 }, (_, i) => 220 + (i % 7)), hrSample: Array.from({ length: 300 }, () => 150), sampleSecs: 3720 },
+    { id: 'act-t', date: TODAY, name: 'Home trainer matin', durationS: 3000, indoor: true, hasPower: true, tss: 45, np: 200, source: 'intervals', startTs: Math.floor(Date.parse(TODAY + 'T06:00:00Z')/1000), distanceKm: 30,
+    pwSample: Array.from({ length: 300 }, () => 200), hrSample: Array.from({ length: 300 }, () => 140), sampleSecs: 3000 },
     { id: 'act-y2', date: D(-1), name: 'Petit matin', durationS: 2400, indoor: true, hasPower: true, tss: 30, np: 180, source: 'intervals', startTs: ts - 9*3600, distanceKm: 22,
     pwSample: Array.from({ length: 300 }, () => 180), sampleSecs: 2400 }];
   localStorage.setItem('ftpb_state_v1', JSON.stringify({ version: 2, updatedAt: Date.now(), syncedUser: B, profile: { name: 'Béa', sex: 'F', age: 30, weightKg: 61, heightCm: 168, ftp: 210, hrMax: 190, goalFtp: 240,
@@ -92,11 +95,15 @@ assert(/Free ride/.test(ask2.txt) && ask2.btns.join() === 'free,decline', 'invit
 const n0 = await pg.evaluate(() => FTPB.S.plan.length);
 await pg.click('[data-ride-answer="free"]'); await pg.waitForTimeout(400);
 assert(calls.some(c => c.fn === 'ride_invite_respond' && c.a.p_id === 'inv-free' && c.a.p_answer === 'free') && await pg.evaluate(() => FTPB.S.plan.length) === n0, 'free : réponse envoyée, plan inchangé');
+// invitation du jour, sortie déjà faite : la trace part dès l'acceptation
+await pg.waitForSelector('#dlg[open] .ride-inv', { timeout: 5000 }).catch(() => {});
+await pg.click('[data-ride-answer="free"]'); await pg.waitForTimeout(500);
+assert(calls.some(c => c.fn === 'insert:ride_tracks' && c.a.invite_id === 'inv-today' && c.a.sample_secs === 3000), 'invitation du jour acceptée : la sortie du matin est partagée aussitôt');
 assert(!(await pg.evaluate(() => document.querySelector('#tabs [data-tab="today"]').classList.contains('dot'))), 'plus d\'invitation en attente : pastille retirée');
 assert(!(await pg.evaluate(() => document.querySelector('#dlg').open)), 'l\'invitation expirée (J-8) n\'est pas proposée');
 
 // ---------- 4. trace de la sortie d'hier publiée automatiquement ----------
-const ins = calls.find(c => c.fn === 'insert:ride_tracks');
+const ins = calls.find(c => c.fn === 'insert:ride_tracks' && c.a.invite_id === 'inv-past');
 assert(ins && ins.a.invite_id === 'inv-past' && ins.a.user_id === B && ins.a.pw.length === 300 && ins.a.weight_kg === 61 && ins.a.bike?.model === 'clm' && !('np' in ins.a), 'trace minimale publiée pour la sortie d\'hier (puissance, FC, poids, vélo)');
 
 // ---------- 5. carte « Sorties à deux » ----------
