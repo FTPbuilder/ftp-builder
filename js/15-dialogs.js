@@ -16,6 +16,7 @@ function sessionDlg(id){
     <div class="row small muted" style="margin:8px 0"><span class="num">${fmtDur(wDur(s.workoutId))}</span>·<span class="num">TSS ≈ ${wTSS(s.workoutId)}</span>·<span>FTP ${ftp()} W${adj()!==1?` (ajust. ${Math.round((adj()-1)*1000)/10} %)`:''}</span></div>
     ${adaptHTML('b', s)}
     ${s.swap ? '' : adjustHTML(s)}
+    ${Ride.sessionHTML(s)}
     ${stepsTable(s.workoutId, sAdj(s))}
     ${act ? `<div class="note ok" style="margin-top:12px">Réalisée : ${fmtDur(act.durationS)}${act.np?` · NP ${act.np} W`:''}${act.avgHr?` · ${act.avgHr} bpm`:''}${act.feel?.rpe?` · RPE ${act.feel.rpe}`:''}</div>${evalHTML(act, s)}${ActChart.html(act, s)}` : ''}
     <div class="row" style="margin-top:14px;gap:6px;flex-wrap:wrap">

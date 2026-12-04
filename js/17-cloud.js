@@ -27,7 +27,7 @@ const Cloud = (() => {
     if (icu.connected) await autoIcu();
     await Health.load(sb);
     render(); window.splashReady?.(); // données là : l'écran d'ouverture peut s'effacer
-    Social.load().then(() => { if (TAB === 'today' && TODAY_PANE === 'defis') render(); });
+    Social.load().then(async () => { await Ride.load(); if (TAB === 'today' && TODAY_PANE === 'defis') render(); });
     Tour.maybe(); // visite guidée : une fois, juste après l'authentification
     Survey.maybe(); // questionnaire d'avis : une fois, si la visite guidée n'est pas en cours
   }

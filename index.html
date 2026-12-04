@@ -792,6 +792,44 @@ html.at-open,html.at-open body{overflow:hidden}
 .at-spin{width:38px;height:38px;border-radius:50%;border:3px solid #2c313c;border-top-color:var(--at-acc);animation:s3dspin 1s linear infinite}
 @media (prefers-reduced-motion:reduce){.at-dot span{animation:none}.at-sheet{animation:none}}
 .loadfail{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:2000;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;background:var(--bg2);border:1px solid var(--bad);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+/* Roule avec un pote : invitations et vélodrome */
+#tabs button.dot::after{content:"";position:absolute;top:9px;left:calc(50% + 9px);width:9px;height:9px;border-radius:50%;background:var(--bad);box-shadow:0 0 0 2px var(--bg2)}
+.ride-btn{width:100%;margin:10px 0 0}
+.ride-pick{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
+.ride-pick.col{flex-direction:column}
+.ride-pick button{border:1px solid var(--line);background:var(--bg2);color:var(--text);border-radius:12px;padding:10px 14px;min-height:44px;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:2px;font:inherit}
+.ride-pick button span{font-size:12px;color:var(--muted)}
+.ride-pick button.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset;background:color-mix(in srgb,var(--accent) 10%,var(--bg2))}
+.ride-inv{text-align:center}
+.ride-inv .ride-big{font-size:40px;line-height:1;margin:4px 0 8px}
+.ride-inv h2{margin:0 0 6px}
+.ride-inv .prof{margin:10px 0 0}
+.ride-answers{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.ride-row{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.ride-row:first-of-type{border-top:0}
+.ride-d{width:38px;flex:none;text-align:center;display:flex;flex-direction:column;font-size:11px;color:var(--muted)}
+.ride-d b{font-size:18px;color:var(--text)}
+.ride-st{margin-top:2px;color:var(--muted)}
+.ride-row.ask .ride-st,.ride-row.ready .ride-st{color:var(--accent);font-weight:600}
+.ride-row.declined,.ride-row.cancelled,.ride-row.expired,.ride-row.gone{opacity:.6}
+dialog.fs .velo{height:100%;display:flex;flex-direction:column;box-sizing:border-box;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.velo-stage{position:relative;flex:1;min-height:180px;margin:8px 0;border-radius:14px;overflow:hidden;background:#0d0f14}
+.velo-stage canvas,.velo-2d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.velo-load{position:absolute;inset:0;display:grid;place-items:center;color:#cfd3da;font-size:14px}
+.velo-lab{position:absolute;left:0;top:0;pointer-events:none;background:color-mix(in srgb,var(--c) 88%,#000);color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.velo-lab[hidden]{display:none}
+.velo-hud{display:flex;flex-direction:column;gap:6px}
+.velo-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px}
+.velo-gap{color:var(--accent)}
+.velo-r{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto auto;gap:4px 10px;align-items:baseline;font-size:13px}
+.velo-r i{width:10px;height:10px;border-radius:50%;background:var(--c);align-self:center}
+.velo-r b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.velo-r [data-v="km"]{grid-column:2/-1;margin-top:-2px}
+.velo-seek{width:100%;accent-color:var(--accent);min-height:28px}
+.velo-ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.velo-ctl .seg{flex:1;flex-wrap:nowrap}
+.velo-ctl .seg button{flex:1;min-width:0}
+.velo-ctl [data-velo="play"]{min-width:48px}
 </style>
 </head>
 <body>
@@ -826,7 +864,7 @@ html.at-open,html.at-open body{overflow:hidden}
 <input type="file" id="fileIn" class="hidden">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>"use strict"; const APP_VERSION = '0.61.1';</script>
+<script>"use strict"; const APP_VERSION = '0.62.0';</script>
 <script>"use strict";
 // garde-fou de chargement : note chaque fichier js/ qui ne se charge pas (coupure réseau) ou arrive tronqué (erreur de syntaxe)
 window.FTPB_LOAD_FAIL = [];
@@ -836,38 +874,40 @@ window.addEventListener('error', e => {
   else if ((e.error instanceof SyntaxError || /SyntaxError/.test(e.message || '')) && /\/js\//.test(e.filename || '')) FTPB_LOAD_FAIL.push(name(e.filename));
 }, true);
 </script>
-<script src="js/00-schema.js?v=0.61.1"></script>
-<script src="js/01-core.js?v=0.61.1"></script>
-<script src="js/02-plan.js?v=0.61.1"></script>
-<script src="js/03-fit-metrics.js?v=0.61.1"></script>
-<script src="js/04-fit-write-coach.js?v=0.61.1"></script>
-<script src="js/05-charts.js?v=0.61.1"></script>
-<script src="js/06-render.js?v=0.61.1"></script>
-<script src="js/07-health-import.js?v=0.61.1"></script>
-<script src="js/08-explain-challenges.js?v=0.61.1"></script>
-<script src="js/09-mobility.js?v=0.61.1"></script>
-<script src="js/10-test-absences.js?v=0.61.1"></script>
-<script src="js/11-session-chart.js?v=0.61.1"></script>
-<script src="js/12-tracks.js?v=0.61.1"></script>
-<script src="js/13-climbs.js?v=0.61.1"></script>
-<script src="js/14-adjust.js?v=0.61.1"></script>
-<script src="js/15-dialogs.js?v=0.61.1"></script>
-<script src="js/15-share.js?v=0.61.1"></script>
-<script src="js/16-clicks.js?v=0.61.1"></script>
-<script src="js/17-cloud.js?v=0.61.1"></script>
-<script src="js/18-social.js?v=0.61.1"></script>
-<script src="js/18-survey.js?v=0.61.1"></script>
-<script src="js/19-onboarding.js?v=0.61.1"></script>
-<script src="js/20-health-shortcut.js?v=0.61.1"></script>
-<script src="js/21-library.js?v=0.61.1"></script>
-<script src="js/22-bike3d.js?v=0.61.1"></script>
-<script src="js/22-swim3d.js?v=0.61.1"></script>
-<script src="js/23-garage-catalog.js?v=0.61.1"></script>
-<script src="js/23-garage.js?v=0.61.1"></script>
-<script src="js/23-atelier.js?v=0.61.1"></script>
-<script src="js/23-duel.js?v=0.61.1"></script>
-<script src="js/23-coach-ai.js?v=0.61.1"></script>
-<script src="js/24-boot.js?v=0.61.1"></script>
+<script src="js/00-schema.js?v=0.62.0"></script>
+<script src="js/01-core.js?v=0.62.0"></script>
+<script src="js/02-plan.js?v=0.62.0"></script>
+<script src="js/03-fit-metrics.js?v=0.62.0"></script>
+<script src="js/04-fit-write-coach.js?v=0.62.0"></script>
+<script src="js/05-charts.js?v=0.62.0"></script>
+<script src="js/06-render.js?v=0.62.0"></script>
+<script src="js/07-health-import.js?v=0.62.0"></script>
+<script src="js/08-explain-challenges.js?v=0.62.0"></script>
+<script src="js/09-mobility.js?v=0.62.0"></script>
+<script src="js/10-test-absences.js?v=0.62.0"></script>
+<script src="js/11-session-chart.js?v=0.62.0"></script>
+<script src="js/12-tracks.js?v=0.62.0"></script>
+<script src="js/13-climbs.js?v=0.62.0"></script>
+<script src="js/14-adjust.js?v=0.62.0"></script>
+<script src="js/15-dialogs.js?v=0.62.0"></script>
+<script src="js/15-share.js?v=0.62.0"></script>
+<script src="js/16-clicks.js?v=0.62.0"></script>
+<script src="js/17-cloud.js?v=0.62.0"></script>
+<script src="js/18-social.js?v=0.62.0"></script>
+<script src="js/18-ride.js?v=0.62.0"></script>
+<script src="js/18-survey.js?v=0.62.0"></script>
+<script src="js/19-onboarding.js?v=0.62.0"></script>
+<script src="js/20-health-shortcut.js?v=0.62.0"></script>
+<script src="js/21-library.js?v=0.62.0"></script>
+<script src="js/22-bike3d.js?v=0.62.0"></script>
+<script src="js/22-swim3d.js?v=0.62.0"></script>
+<script src="js/23-garage-catalog.js?v=0.62.0"></script>
+<script src="js/23-garage.js?v=0.62.0"></script>
+<script src="js/23-atelier.js?v=0.62.0"></script>
+<script src="js/23-duel.js?v=0.62.0"></script>
+<script src="js/23-velodrome.js?v=0.62.0"></script>
+<script src="js/23-coach-ai.js?v=0.62.0"></script>
+<script src="js/24-boot.js?v=0.62.0"></script>
 <script>"use strict";
 // fin du chargement : s'il manque un fichier, on recharge une fois tout seul ; si ça manque encore, on prévient au lieu de laisser l'app à moitié cassée
 (() => { const fail = [...new Set(window.FTPB_LOAD_FAIL || [])], k = 'ftpb_load_retry'; let tried = null;

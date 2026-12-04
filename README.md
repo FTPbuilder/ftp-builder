@@ -5,6 +5,7 @@ PWA sans build (`index.html` + `js/NN-domaine.js`) pour construire sa FTP : ques
 Projet piloté avec [GitHub Spec Kit](https://github.com/github/spec-kit) :
 - `.specify/memory/constitution.md` : principes du projet
 - `specs/001-ftp-builder/` : `spec.md`, `plan.md`, `research.md`, `data-model.md`, `tasks.md`
+- `specs/002-roule-avec-un-pote/` : invitations entre amis et rejeu au vélodrome (phase 1)
 - Commandes dans Claude Code : `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`
 
 ## Lancer
@@ -16,6 +17,8 @@ Nouvelle version : `node tools/bump.mjs X.Y.Z`.
 `js/23-atelier.js` : atelier 3D du Garage (pièce, home trainer, rack et podium d'exposition, télé des kilomètres, roues et cassettes, meuble à chaussures, penderie, entretien, vue éclatée, aménagement), à partir de la même maquette.
 `js/23-duel.js` : « Duel contre moi-même » (Progression) — chaque mois face au même mois de l'an dernier ; historique léger chargé par l'action `history` des fonctions `strava` / `intervals` (à redéployer).
 `js/23-coach-ai.js` : Coach IA — bouton « Proposer avec l'IA » dans la recomposition (fonction `coach-ai`, clé Gemini en secret `GEMINI_API_KEY`, admins seulement sauf `AI_OPEN=1`) et vitesse critique sur les blocs de travail (seuil course, CSS).
+`js/18-ride.js` : « Roule avec un pote » — inviter un ami sur sa séance prévue (même séance, à sa FTP) ou en free ride ; invitation dans l'app (pastille + fenêtre) ; sortie du jour associée et trace minimale partagée (tables `ride_invites` / `ride_tracks`, migration `supabase/migrations/20261205_ride_together.sql`, contrôle hors Supabase : `node tools/ride-sql-check.mjs`).
+`js/23-velodrome.js` : vélodrome de 250 m où les deux sorties sont rejouées côte à côte (vitesse issue d'un modèle physique, maquettes du Garage ; vue de dessus si la 3D n'est pas disponible).
 `models/velo-aero.js` : maquette 3D du Garage (vélo aéro FTP Builder, GLB compressé en base64), générée par `tools/bike3d` (voir son README).
 `models/velo-clm.js` : gabarit CLM / triathlon (prolongateurs, repose-bras, bidons, roue arrière lenticulaire), même chaîne (`FTPB_MODEL=clm`) ; chargé seulement si un vélo du Garage utilise ce gabarit.
 `models/nageurs.js` : nageur et coach 3D de « Comprendre la séance » (natation, `js/22-swim3d.js`), générés par `tools/swim3d` (voir son README).

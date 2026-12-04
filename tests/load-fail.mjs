@@ -30,5 +30,5 @@ await pg.evaluate(() => sessionStorage.clear());
 await pg.route('**/js/05-charts.js*', r => r.fulfill({ contentType: 'text/javascript', body: 'function lineChart({ series' })); loads = 0;
 await pg.goto(url); await pg.waitForSelector('#loadFail', { timeout: 10000 }).catch(() => {});
 assert(loads === 2 && await pg.locator('#loadFail').isVisible(), `fichier tronqué : rechargé une fois puis bandeau (${loads} ouverture(s))`);
-await pg.screenshot({ path: 'load-fail.png' });
+await pg.screenshot({ path: (process.env.SCRATCH || '.') + '/load-fail.png' });
 await b.close();
