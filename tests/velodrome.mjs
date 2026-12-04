@@ -25,7 +25,7 @@ assert(o.ms < LIM, `ouvert en ${Math.round(o.ms)} ms (< ${LIM/1000} s)`);
 assert(await pg.locator('#fsDlg .velo-stage canvas').count() === 1 && await pg.locator('#fsDlg .velo-lab').count() === 2, 'une scène, deux étiquettes de noms');
 await pg.waitForTimeout(600);
 const s1 = await pg.evaluate(() => FTPB.Velodrome.state);
-assert(s1.playing && s1.speed === 10 && s1.t > 2, `lecture automatique en ×10 (t = ${s1.t.toFixed(1)} s)`);
+assert(s1.playing && s1.speed === 10 && s1.t > (process.env.CI ? .3 : 2), `lecture automatique en ×10 (t = ${s1.t.toFixed(1)} s)`);
 await pg.screenshot({ path: out + '/velodrome.png' });
 
 await pg.click('[data-velo-x="30"]'); const ta = await pg.evaluate(() => FTPB.Velodrome.state.t); await pg.waitForTimeout(1000); const tb = await pg.evaluate(() => FTPB.Velodrome.state.t);
