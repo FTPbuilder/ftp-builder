@@ -785,11 +785,15 @@ function actRow(a){
 
 /* ----- Calendrier ----- */
 let calMonth = null; // 'YYYY-MM'
-const isIndoor = a => a.indoor === true || (a.indoor == null && !!a.hasPower);
-/* Vélotaf : sortie extérieure de 5 à 9 km (trajet domicile-travail). */
+/* Catégorie d'une sortie vélo : choisie à la main dans « Modifier l'activité » (a.cat : 'ht' home trainer, 'out' sortie,
+   'taf' vélotaf / déplacement — aller au boulot, à une course…), sinon déduite : home trainer si indiqué ou avec puissance sans info,
+   vélotaf pour une sortie extérieure de 5 à 9 km (trajet domicile-travail). Une catégorie choisie n'est jamais défaite par l'app. */
+const ACT_CATS = [['ht', 'Home trainer', 'Home trainer'], ['out', 'Sortie', 'Sortie'], ['taf', 'Déplacement', 'Vélotaf · déplacement']]; // [clé, bouton, libellé]
+const isIndoor = a => a.cat ? a.cat === 'ht' : a.indoor === true || (a.indoor == null && !!a.hasPower);
 const VELOTAF_KM = [5, 9];
 const isVelotafKm = km => km != null && +km >= VELOTAF_KM[0] && +km <= VELOTAF_KM[1];
-const isVelotaf = a => !isIndoor(a) && isVelotafKm(a.distanceKm);
+const isVelotaf = a => a.cat ? a.cat === 'taf' : !isIndoor(a) && isVelotafKm(a.distanceKm);
+const actCat = a => isIndoor(a) ? 'ht' : isVelotaf(a) ? 'taf' : 'out';
 const isVelotafW = w => !Health.bikeIndoor(w) && isVelotafKm(w.distance_km);
 function monthHTML(){
   const t = todayISO();

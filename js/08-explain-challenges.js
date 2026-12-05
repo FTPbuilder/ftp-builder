@@ -156,7 +156,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-chadd]');
   if (a) { const id = a.dataset.chadd; const v = a.dataset.v ? +a.dataset.v : parseFloat(String($('#chIn-'+id).value).replace(',','.')); chAdd(id, v); return; }
   const ed = e.target.closest('[data-chedit]'); if (ed) chEditDlg(ed.dataset.chedit);
-  const ti = e.target.closest('[data-toggleindoor]'); if (ti) { const a = S.activities.find(x => x.id === ti.dataset.toggleindoor); if (a) { a.indoor = !isIndoor(a); save(); activityDlg(a.id); render(); } }
+  const ti = e.target.closest('[data-toggleindoor]'); if (ti) { const a = S.activities.find(x => x.id === ti.dataset.toggleindoor); if (a) { a.indoor = !isIndoor(a); a.cat = a.indoor ? 'ht' : 'out'; save(); activityDlg(a.id); render(); } }
 });
 
 let DSEL = null; // carte ouverte dans la pile « Mes défis »

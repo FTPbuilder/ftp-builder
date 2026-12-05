@@ -312,7 +312,7 @@ const Cloud = (() => {
     if (a.elevM == null && a0.total_elevation_gain != null) a.elevM = Math.round(a0.total_elevation_gain);
     if (old) { // corrections faites à la main sur la version Apple Santé
       if (old.feel) a.feel = old.feel;
-      if (old.linkManual) { a.name = old.name; a.indoor = old.indoor; a.linkManual = true; a.countAsSession = old.countAsSession; }
+      if (old.linkManual) { a.name = old.name; a.indoor = old.indoor; if (old.cat) a.cat = old.cat; a.linkManual = true; a.countAsSession = old.countAsSession; }
     }
     const manual = old?.linkManual ? (old.planId && S.plan.find(s => s.id === old.planId && s.status === 'planned')) : null;
     const pl = old?.linkManual ? manual : autoPlanFor(a);

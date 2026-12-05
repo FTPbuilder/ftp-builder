@@ -186,18 +186,20 @@ function editActDlg(id){
   openDlg(`<h2>Modifier l'activité</h2>
     <label class="f" for="eName">Nom</label><input id="eName" value="${esc(a.name || '')}">
     <div class="grid2"><div><label class="f" for="eDate">Date</label><input type="date" id="eDate" value="${a.date}"></div>${num('eDur','Durée (min)', a.durationS ? Math.round(a.durationS/60) : '')}</div>
-    <label class="f">Type</label><div class="seg" id="eIndoor"><button type="button" data-v="1" class="${isIndoor(a)?'on':''}">Home trainer</button><button type="button" data-v="0" class="${isIndoor(a)?'':'on'}">Extérieur</button></div>
+    <label class="f">Catégorie</label><div class="seg" id="eCat">${ACT_CATS.map(([k, l]) => `<button type="button" data-v="${k}" class="${actCat(a) === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <p class="tiny muted" id="eCatHint" style="margin:4px 0 0"></p>
     <div class="grid2">${num('eDist','Distance (km)', a.distanceKm, 0.1)}${num('eElev','D+ (m)', a.elevM)}${num('eVmoy','Vitesse moy. (km/h)', a.avgSpeed, 0.1, speedOf(a) ? String(speedOf(a)) : '')}${num('eVmax','Vitesse max (km/h)', a.maxSpeed, 0.1)}${num('eHr','FC moyenne', a.avgHr)}${num('eHrMax','FC max', a.maxHr)}</div>
     <label class="f" for="ePlan">Séance du plan</label><select id="ePlan"><option value="">— Aucune (séance libre) —</option>${cands.map(s => `<option value="${s.id}" ${s.id===a.planId?'selected':''}>${fmtShort(s.date)} · ${esc(WORKOUTS[s.workoutId].name)}${s.status==='done' && s.id!==a.planId?' (déjà faite)':''}</option>`).join('')}</select>
     <label class="row small" id="eCountRow" style="margin-top:8px;gap:8px"><input type="checkbox" id="eCount" ${a.countAsSession?'checked':''}> Compter comme une séance du programme</label>
     <div class="row" style="margin-top:14px"><button class="btn primary" id="eSave">Enregistrer</button><button class="btn ghost" id="eCancel">Annuler</button></div>`);
-  let indoor = isIndoor(a);
-  $('#eIndoor').querySelectorAll('button').forEach(b => b.onclick = () => { indoor = b.dataset.v === '1'; $('#eIndoor').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+  let cat = actCat(a);
+  const catHint = () => $('#eCatHint').textContent = { ht: 'Séance sur home trainer : pas de tracé ni de distance réelle.', out: 'Sortie vélo dehors, comptée comme entraînement.', taf: 'Vélotaf ou trajet à vélo (boulot, aller à une course…) : compté à part dans le calendrier et les heures de sport.' }[cat];
+  $('#eCat').querySelectorAll('button').forEach(b => b.onclick = () => { cat = b.dataset.v; $('#eCat').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); catHint(); }); catHint();
   const syncCount = () => $('#eCountRow').classList.toggle('hidden', !!$('#ePlan').value); $('#ePlan').onchange = syncCount; syncCount();
   $('#eCancel').onclick = () => activityDlg(a.id);
   $('#eSave').onclick = () => {
     const v = id => { const x = $(id).value.trim(); return x === '' ? null : +x; };
-    a.name = $('#eName').value.trim() || a.name; a.date = $('#eDate').value || a.date; a.indoor = indoor;
+    a.name = $('#eName').value.trim() || a.name; a.date = $('#eDate').value || a.date; a.cat = cat; a.indoor = cat === 'ht';
     if (v('#eDur') && v('#eDur') !== Math.round(a.durationS/60)) a.durationS = Math.round(v('#eDur')*60); // inchangée : on garde la durée exacte
     a.distanceKm = v('#eDist'); a.elevM = v('#eElev') != null ? Math.round(v('#eElev')) : null; a.avgSpeed = v('#eVmoy'); a.maxSpeed = v('#eVmax'); a.avgHr = v('#eHr'); a.maxHr = v('#eHrMax');
     const pid = $('#ePlan').value || null;
@@ -214,7 +216,7 @@ function activityDlg(id){
   const a = S.activities.find(x=>x.id===id); if (!a) return;
   const pl = a.planId ? S.plan.find(s=>s.id===a.planId) : null;
   const fe = a.feel || {};
-  openDlg(`<span class="muted small">${fmtDate(a.date)} · ${ {fit:'fichier .fit', manual:'saisie manuelle', strava:'Strava', intervals:'Intervals.icu', health:'Apple Santé'}[a.source] || a.source }</span>
+  openDlg(`<span class="muted small">${fmtDate(a.date)} · ${ {fit:'fichier .fit', manual:'saisie manuelle', strava:'Strava', intervals:'Intervals.icu', health:'Apple Santé'}[a.source] || a.source } · <span class="act-cat" data-cat="${actCat(a)}">${ACT_CATS.find(c => c[0] === actCat(a))[2]}</span></span>
     <div class="row" style="gap:8px;align-items:center;justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:6px 0">${esc(pl ? WORKOUTS[pl.workoutId].name : a.name)}</h2><button class="btn sm shr-btn" id="shareAct" aria-label="Partager la séance">📤 Partager</button></div>
     ${a.source==='health' ? `<p class="tiny muted" style="margin:0 0 6px">Venue d'Apple Santé (${isIndoor(a)?'home trainer':'extérieur'}, sans puissance). Si tu importes le .fit de cette sortie, il la remplacera automatiquement.</p><div class="row" style="margin-bottom:8px"><button class="btn sm" data-toggleindoor="${a.id}">Marquer comme ${isIndoor(a)?'extérieur':'home trainer'}</button></div>` : ''}
     ${!isIndoor(a) ? `<div class="row" style="gap:8px"><button class="btn primary" data-track3d="${a.id}" style="margin:4px 0 2px">🗺️ Tracé 3D · ▶</button>${Library.addBtnHTML(a)}</div>` : ''}
