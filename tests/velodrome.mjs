@@ -2,7 +2,7 @@
 // repli en vue de dessus sans WebGL.
 const pw = (await import('module')).createRequire(process.env.PW_REQUIRE || '/opt/npm-tools/node_modules/x.js')('playwright');
 const out = process.env.SCRATCH || '.';
-const assert = (c, m) => { if (!c) { console.error('ÉCHEC', m); process.exitCode = 1; } else console.log('ok', m); };
+const fails = [], assert = (c, m) => { if (!c) { console.error('ÉCHEC', m); fails.push(m); process.exitCode = 1; } else console.log('ok', m); };
 const b = await pw.chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }); const ctx = await b.newContext({ ...pw.devices['iPhone 13'] });
 const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (/warn|error/.test(m.type()) && !/GL Driver|GPU stall/.test(m.text())) console.log('[console]', m.type(), m.text().slice(0, 300)); });
 for (const f of ['build/three.min.js', 'examples/js/controls/OrbitControls.js', 'examples/js/environments/RoomEnvironment.js', 'examples/js/loaders/GLTFLoader.js', 'examples/js/loaders/DRACOLoader.js', 'examples/js/libs/meshopt_decoder.js'])
@@ -28,8 +28,8 @@ const s1 = await pg.evaluate(() => FTPB.Velodrome.state);
 assert(s1.playing && s1.speed === 10 && s1.t > (process.env.CI ? .3 : 2), `lecture automatique en ×10 (t = ${s1.t.toFixed(1)} s)`);
 await pg.screenshot({ path: out + '/velodrome.png' });
 
-await pg.click('[data-velo-x="30"]'); const ta = await pg.evaluate(() => FTPB.Velodrome.state.t); await pg.waitForTimeout(1000); const tb = await pg.evaluate(() => FTPB.Velodrome.state.t);
-assert(tb - ta > (process.env.CI ? 10 : 18) && tb - ta < 42, `×30 : ${(tb - ta).toFixed(1)} s de sortie par seconde`);
+await pg.click('[data-velo-x="30"]'); const ta = await pg.evaluate(() => FTPB.Velodrome.state.t); await pg.waitForTimeout(1000); const tb = await pg.evaluate(() => FTPB.Velodrome.state);
+assert(tb.speed === 30 && tb.t - ta > 5, `×30 en 3D : la lecture accélère (${(tb.t - ta).toFixed(1)} s en ~1 s)`); // mesure précise de la vitesse en vue de dessus, plus bas (la CI rend la 3D très lentement)
 await pg.click('[data-velo="play"]'); const p1 = await pg.evaluate(() => FTPB.Velodrome.state.t); await pg.waitForTimeout(400); const p2 = await pg.evaluate(() => FTPB.Velodrome.state.t);
 assert(p1 === p2 && !(await pg.evaluate(() => FTPB.Velodrome.state.playing)), 'pause');
 await pg.evaluate(() => { const s = document.querySelector('.velo-seek'); s.value = 3000; s.dispatchEvent(new Event('input', { bubbles: true })); }); await pg.waitForTimeout(150);
@@ -53,6 +53,11 @@ const k2 = await pg.evaluate(async () => {
 });
 assert(k2.kind === '2d' && k2.dots === 2 && k2.cam, 'sans WebGL : vue de dessus avec les deux cyclistes');
 assert(/vitesse enregistrée/.test(k2.rowB), 'sans capteur de puissance : « vitesse enregistrée »');
+// vitesse de lecture mesurée avec l'horloge de la page (vue de dessus : images rapides même sans GPU)
+const rate = await pg.evaluate(async () => { document.querySelector('[data-velo-x="30"]').click(); await new Promise(r => setTimeout(r, 300));
+  const a = [FTPB.Velodrome.state.t, performance.now()]; await new Promise(r => setTimeout(r, 2000)); const b = [FTPB.Velodrome.state.t, performance.now()]; return (b[0] - a[0])/((b[1] - a[1])/1000); });
+assert(rate > 22 && rate < 38, `×30 : ${rate.toFixed(1)} s de sortie par seconde`);
 await pg.evaluate(() => document.getElementById('fsDlg').close());
 assert(!errs.length, 'aucune erreur JS ' + errs.join(' | '));
+if (fails.length) console.error('ÉCHECS :', fails.join(' | ')); // en dernier : visible dans le résumé de run-all
 await b.close();
