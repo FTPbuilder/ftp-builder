@@ -8,6 +8,9 @@
    puissance, FC, vitesse ≤ 300 points, poids du profil, maquette du vélo). Lisible par l'autre participant tant que vous êtes amis.
    La séance acceptée vit dans S.plan (rideInvite = id de l'invitation) ; la sortie associée dans S.rideLinks[id]. */
 const Ride = (() => {
+  // Masqué pour le moment (choix d'Arnaud, 05/12/2026) : code, tables et tests restent prêts.
+  // Réactivable sur un appareil avec localStorage 'ftpb_ride' = '1' (sert aussi aux tests).
+  const ON = () => { try { return localStorage.getItem('ftpb_ride') === '1'; } catch (e) { return false; } };
   const EXP_DAYS = 7;
   let D = { inv: [], tracks: [], loaded: false, busy: false, err: null, asked: new Set() };
   const sb = () => Cloud.sb, me = () => Cloud.user?.id;
@@ -27,7 +30,7 @@ const Ride = (() => {
   const err = e => toast('Sortie à deux : ' + (e?.message || e));
 
   async function load(){
-    if (!sb() || !me() || D.busy) return; D.busy = true;
+    if (!ON() || !sb() || !me() || D.busy) return; D.busy = true;
     try {
       if (!SD().loaded) { await Social.load(); for (let k = 0; k < 40 && !SD().loaded; k++) await new Promise(r => setTimeout(r, 150)); }
       const { data, error } = await sb().from('ride_invites').select('*').order('ride_date', { ascending: false }).limit(80);
@@ -213,7 +216,7 @@ const Ride = (() => {
       <div style="flex:1;min-width:0"><b>${!mine(i) && i.status === 'pending' ? `${esc(o)} t'invite` : `Avec ${esc(o)}`}</b><div class="tiny muted">${progLabel(i)}</div><div class="tiny ride-st">${esc(s.l)}</div>${btn.length ? `<div class="row" style="gap:6px;margin-top:6px">${btn.join('')}</div>` : ''}</div></div>`;
   }
   function html(){
-    if (!me()) return '';
+    if (!ON() || !me()) return '';
     if (!D.loaded) { if (!D.busy && !D.err) load().then(() => render()); if (!D.err) return ''; }
     const head = `<div class="row between" style="align-items:center"><h2 style="margin:0">🚴‍♂️ Sorties à deux</h2><button class="btn sm primary" data-ride="new">+ Inviter un pote</button></div>`;
     if (!D.loaded) return `<div class="card ride-card">${head}<p class="small muted" style="margin:10px 0 0">Indisponible pour l'instant.</p><button class="btn sm" data-ride="retry" style="margin-top:8px">Réessayer</button></div>`;
@@ -248,11 +251,11 @@ const Ride = (() => {
 
   // fiche séance : bouton d'invitation et mention de la sortie à deux
   function sessionHTML(s){
-    if (!me() || s.status !== 'planned' || s.date < todayISO()) return '';
+    if (!ON() || !me() || s.status !== 'planned' || s.date < todayISO()) return '';
     const i = D.inv.find(x => x.id === s.rideInvite) || D.inv.find(x => x.ride_date === s.date && mine(x) && (x.status === 'pending' || accepted(x)));
     if (i) return `<div class="note ok ride-note" style="margin:10px 0 0">🚴 Sortie à deux avec <b>${esc(nameOf(other(i)))}</b> · ${esc(stateOf(i).l)}</div>`;
     return `<button class="btn ride-btn" data-ride="new" data-sid="${s.id}">🚴 Roule avec un pote</button>`;
   }
 
-  return { load, html, sessionHTML, inviteDlg, answer, play, publishAll, stateOf, get data(){ return D; } };
+  return { load, html, sessionHTML, inviteDlg, answer, play, publishAll, stateOf, get on(){ return ON(); }, get data(){ return D; } };
 })();

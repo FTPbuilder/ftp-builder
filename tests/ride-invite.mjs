@@ -50,6 +50,7 @@ await pg.route('**/jhemwfhmohqncywjixgh.supabase.co/**', async r => {
 
 await pg.clock.setFixedTime(new Date(TODAY + 'T09:00:00+01:00'));
 await pg.addInitScript(({ B, TODAY, day }) => {
+  if (!localStorage.getItem('ride_off')) localStorage.setItem('ftpb_ride', '1'); // fonctionnalité masquée par défaut ; activée pour le parcours
   if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1');
   localStorage.setItem('sb-jhemwfhmohqncywjixgh-auth-token', JSON.stringify({ access_token: 'x.y.z', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now()/1000) + 3600, user: { id: B, email: 'bea@test.invalid', aud: 'authenticated' } }));
   const days = {}; for (let d = 0; d < 7; d++) days[d] = { avail: true, max: 90 };
@@ -162,5 +163,10 @@ await pg.click('[data-ride="friends"]'); await pg.waitForTimeout(300);
 assert(await pg.evaluate(() => TODAY_PANE === 'defis' && document.querySelector('[data-socsq="friends"]').getAttribute('aria-expanded') === 'true'), 'renvoi vers « Ajouter des amis »');
 await pg.evaluate(() => { Social.data.friends = window._fr; });
 
+// ---------- 10. masquée par défaut ----------
+await pg.evaluate(() => { localStorage.removeItem('ftpb_ride'); localStorage.setItem('ride_off', '1'); }); await pg.reload(); await pg.waitForFunction(() => window.FTPB && Cloud.ready); await pg.waitForTimeout(800);
+const off = await pg.evaluate(() => { TAB = 'today'; TODAY_PANE = 'defis'; render(); const s = FTPB.S.plan.find(x => x.status === 'planned' && x.date >= todayISO());
+  return { on: FTPB.Ride.on, card: !!document.querySelector('#rideList'), dlg: !!document.querySelector('#dlg[open] .ride-inv'), dot: document.querySelector('#tabs [data-tab="today"]').classList.contains('dot'), btn: s ? FTPB.Ride.sessionHTML(s) : '' }; });
+assert(!off.on && !off.card && !off.dlg && !off.dot && off.btn === '', 'sans l\'interrupteur : ni carte, ni invitation, ni pastille, ni bouton ' + JSON.stringify(off));
 assert(!errs.length, 'aucune erreur JS ' + errs.join(' | '));
 await b.close();
