@@ -271,7 +271,7 @@ function homeHTML({ wk, sh, sc, ll, chs }){
       <span class="in"><span class="lab" style="color:var(--h-prog1)">Programme</span><span class="num0">${wk.done}<small>/${wk.total}</small></span><span class="sub hsub">cette semaine${triOn() ? `<b>J-${Math.max(0, diffDays(t, tri().race.date))}</b>` : ''}</span></span></button>
     <div class="grid">
       <button class="hc" data-pane="heures"><span class="top">${homeIcon('timer', 'var(--h-hrs)')}<span class="lab" style="color:var(--h-hrs)">Heures sport</span></span>
-        <span class="num0">${hi}<small>h</small>${hf}</span><span class="sub">${arrow}${up ? '+' : '−'}${fmtHM(dh)} vs 7 j</span>${homeSpark(hrs, 'var(--h-hrs)', 'hSpH')}</button>
+        <span class="num0">${hi}<small class="hm">h</small>${hf}</span><span class="sub">${arrow}${up ? '+' : '−'}${fmtHM(dh)} vs 7 j</span>${homeSpark(hrs, 'var(--h-hrs)', 'hSpH')}</button>
       <button class="hc" data-pane="forme"><span class="top">${homeIcon('bolt', 'var(--h-nrg)')}<span class="lab" style="color:var(--h-nrg)">Énergie</span></span>
         <span class="num0">${ev}</span><span class="sub">${esc(el)}</span>${homeSpark(nrg, 'var(--h-nrg)', 'hSpE')}</button>
       <button class="hc wide" data-pane="defis"><span><span class="top"><span class="lab" style="color:var(--h-def)">Défi</span>${c ? `<span class="lab" style="color:var(--text)">${esc(c.c.name)}</span>` : ''}</span>

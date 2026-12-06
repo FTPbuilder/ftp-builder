@@ -134,6 +134,7 @@ nav.tabs button .lbl{font:italic 800 12.5px/1 "Barlow Condensed","Arial Narrow",
 .home .hc .top{display:flex;align-items:center;gap:8px}
 .home .hc .top svg{width:20px;height:20px;flex:none}
 .home .hc .num0{margin:12px 0 6px}
+.home .num0 small.hm{margin:0 .3em 0 .1em}
 .home .hc .spark{display:block;width:calc(100% + 32px);height:48px;margin:6px -16px 0}
 .home .hc .nospark{height:22px}
 .home .hc.wide{grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center;padding:14px 18px}
@@ -867,7 +868,7 @@ dialog.fs .velo{height:100%;display:flex;flex-direction:column;box-sizing:border
 <input type="file" id="fileIn" class="hidden">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>"use strict"; const APP_VERSION = '0.65.7';</script>
+<script>"use strict"; const APP_VERSION = '0.65.8';</script>
 <script>"use strict";
 // garde-fou de chargement : note chaque fichier js/ qui ne se charge pas (coupure réseau) ou arrive tronqué (erreur de syntaxe)
 window.FTPB_LOAD_FAIL = [];
@@ -877,44 +878,44 @@ window.addEventListener('error', e => {
   else if ((e.error instanceof SyntaxError || /SyntaxError/.test(e.message || '')) && /\/js\//.test(e.filename || '')) FTPB_LOAD_FAIL.push(name(e.filename));
 }, true);
 </script>
-<script src="js/00-schema.js?v=0.65.7"></script>
-<script src="js/01-core.js?v=0.65.7"></script>
-<script src="js/02-plan.js?v=0.65.7"></script>
-<script src="js/03-fit-metrics.js?v=0.65.7"></script>
-<script src="js/03-run-eval.js?v=0.65.7"></script>
-<script src="js/04-fit-write-coach.js?v=0.65.7"></script>
-<script src="js/05-charts.js?v=0.65.7"></script>
-<script src="js/06-render.js?v=0.65.7"></script>
-<script src="js/07-health-import.js?v=0.65.7"></script>
-<script src="js/08-explain-challenges.js?v=0.65.7"></script>
-<script src="js/09-mobility.js?v=0.65.7"></script>
-<script src="js/10-test-absences.js?v=0.65.7"></script>
-<script src="js/11-session-chart.js?v=0.65.7"></script>
-<script src="js/11-run-compare.js?v=0.65.7"></script>
-<script src="js/11-prog-indicators.js?v=0.65.7"></script>
-<script src="js/12-tracks.js?v=0.65.7"></script>
-<script src="js/13-climbs.js?v=0.65.7"></script>
-<script src="js/14-adjust.js?v=0.65.7"></script>
-<script src="js/14-run-adapt.js?v=0.65.7"></script>
-<script src="js/15-dialogs.js?v=0.65.7"></script>
-<script src="js/15-share.js?v=0.65.7"></script>
-<script src="js/16-clicks.js?v=0.65.7"></script>
-<script src="js/17-cloud.js?v=0.65.7"></script>
-<script src="js/18-social.js?v=0.65.7"></script>
-<script src="js/18-ride.js?v=0.65.7"></script>
-<script src="js/18-survey.js?v=0.65.7"></script>
-<script src="js/19-onboarding.js?v=0.65.7"></script>
-<script src="js/20-health-shortcut.js?v=0.65.7"></script>
-<script src="js/21-library.js?v=0.65.7"></script>
-<script src="js/22-bike3d.js?v=0.65.7"></script>
-<script src="js/22-swim3d.js?v=0.65.7"></script>
-<script src="js/23-garage-catalog.js?v=0.65.7"></script>
-<script src="js/23-garage.js?v=0.65.7"></script>
-<script src="js/23-atelier.js?v=0.65.7"></script>
-<script src="js/23-duel.js?v=0.65.7"></script>
-<script src="js/23-velodrome.js?v=0.65.7"></script>
-<script src="js/23-coach-ai.js?v=0.65.7"></script>
-<script src="js/24-boot.js?v=0.65.7"></script>
+<script src="js/00-schema.js?v=0.65.8"></script>
+<script src="js/01-core.js?v=0.65.8"></script>
+<script src="js/02-plan.js?v=0.65.8"></script>
+<script src="js/03-fit-metrics.js?v=0.65.8"></script>
+<script src="js/03-run-eval.js?v=0.65.8"></script>
+<script src="js/04-fit-write-coach.js?v=0.65.8"></script>
+<script src="js/05-charts.js?v=0.65.8"></script>
+<script src="js/06-render.js?v=0.65.8"></script>
+<script src="js/07-health-import.js?v=0.65.8"></script>
+<script src="js/08-explain-challenges.js?v=0.65.8"></script>
+<script src="js/09-mobility.js?v=0.65.8"></script>
+<script src="js/10-test-absences.js?v=0.65.8"></script>
+<script src="js/11-session-chart.js?v=0.65.8"></script>
+<script src="js/11-run-compare.js?v=0.65.8"></script>
+<script src="js/11-prog-indicators.js?v=0.65.8"></script>
+<script src="js/12-tracks.js?v=0.65.8"></script>
+<script src="js/13-climbs.js?v=0.65.8"></script>
+<script src="js/14-adjust.js?v=0.65.8"></script>
+<script src="js/14-run-adapt.js?v=0.65.8"></script>
+<script src="js/15-dialogs.js?v=0.65.8"></script>
+<script src="js/15-share.js?v=0.65.8"></script>
+<script src="js/16-clicks.js?v=0.65.8"></script>
+<script src="js/17-cloud.js?v=0.65.8"></script>
+<script src="js/18-social.js?v=0.65.8"></script>
+<script src="js/18-ride.js?v=0.65.8"></script>
+<script src="js/18-survey.js?v=0.65.8"></script>
+<script src="js/19-onboarding.js?v=0.65.8"></script>
+<script src="js/20-health-shortcut.js?v=0.65.8"></script>
+<script src="js/21-library.js?v=0.65.8"></script>
+<script src="js/22-bike3d.js?v=0.65.8"></script>
+<script src="js/22-swim3d.js?v=0.65.8"></script>
+<script src="js/23-garage-catalog.js?v=0.65.8"></script>
+<script src="js/23-garage.js?v=0.65.8"></script>
+<script src="js/23-atelier.js?v=0.65.8"></script>
+<script src="js/23-duel.js?v=0.65.8"></script>
+<script src="js/23-velodrome.js?v=0.65.8"></script>
+<script src="js/23-coach-ai.js?v=0.65.8"></script>
+<script src="js/24-boot.js?v=0.65.8"></script>
 <script>"use strict";
 // fin du chargement : s'il manque un fichier, on recharge une fois tout seul ; si ça manque encore, on prévient au lieu de laisser l'app à moitié cassée
 (() => { const fail = [...new Set(window.FTPB_LOAD_FAIL || [])], k = 'ftpb_load_retry'; let tried = null;
