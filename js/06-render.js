@@ -767,9 +767,10 @@ function sportSessionDlg(ref){
     ${chart ? `<h3 style="margin:12px 0 2px;font-size:14px">Allure sur tes ${hist.length} dernières séances</h3><p class="tiny muted" style="margin:0">Plus haut = plus rapide · point orange : cette séance.</p>${chart}` : ''}
     ${cmp}
     ${sp === 'swim' || sp === 'run' ? `<div id="rcViz" data-ref="${esc(x.ref)}"></div>` : ''}
+    ${sp === 'swim' || sp === 'run' ? `<div id="rcCmp" data-ref="${esc(x.ref)}"></div>` : ''}
     ${sp === 'swim' || sp === 'run' ? (recompSavedHTML(x) || `<div class="row" style="margin-top:12px"><button class="btn" data-recomp="${esc(x.ref)}">🧩 Recomposer la séance</button><span class="tiny muted">bloc par bloc : séries, sprints, récup</span></div>`) : ''}
     <p class="tiny muted" style="margin-top:10px">Efficacité = mètres parcourus par battement cardiaque : à allure égale, elle monte quand tu progresses.</p>`);
-  if (sp === 'swim' || sp === 'run') rcVizFill(x);
+  if (sp === 'swim' || sp === 'run') { rcVizFill(x); RunCmp.mount(x); }
 }
 // fiche séance : séance recomposée en barre + courbes allure / FC (détail Intervals chargé à la demande)
 async function rcVizFill(x){
