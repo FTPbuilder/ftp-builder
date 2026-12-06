@@ -1070,7 +1070,7 @@ function runBannerHTML(){
       <p class="tiny" style="margin:6px 0">${runPacesLine(v0, T)}</p>
       <table class="tgoal"><thead><tr><th></th><th>Actuel</th><th>Avec l'objectif</th></tr></thead><tbody>${RUN_REF.map(([m, l], i) => `<tr><th>${l}</th><td class="num">${fmtHMS(eq(v0)[i])}</td><td class="num ${F.vg ? '' : 'muted'}">${F.vg ? fmtHMS(eq(F.vg)[i]) : '—'}</td></tr>`).join('')}</tbody></table>
       <p class="tiny muted" style="margin:4px 0 0">Équivalences de Daniels (VDOT) sur parcours plat. Niveau actuel : ${T.ref ? `ton chrono ${RUN_REF.find(r => r[0] === T.ref.m)?.[1] || ''} en ${fmtHMS(T.ref.t)}` : `ton seuil ${fmtPace(T.runThr)} /km`}. Refais un chrono ou mets à jour ton seuil dans les réglages pour recaler les allures.</p></details>
-    <div class="row" style="margin-top:10px"><button class="btn sm" data-runsetup="1">Réglages du plan course</button></div></div>`;
+    <div class="row" style="margin-top:10px"><button class="btn sm" data-runsetup="1">Réglages du plan course</button><button class="btn sm ghost" data-freegoal="1">🎯 Plutôt un objectif hebdo, sans plan</button></div></div>`;
 }
 function applyTri(T){
   const p = S.profile, t = todayISO();
@@ -1594,7 +1594,7 @@ function triBannerHTML(){
       ${triGoalTableHTML()}
       <div class="row" style="margin-top:10px"><button class="btn sm" data-trisetup="1">Réglages du plan tri</button></div></div>`; }
   return `<div class="card tri-banner"><h2 style="margin:0 0 4px">🏁 Préparer une course</h2><p class="small muted" style="margin:0 0 8px">Triathlon : un seul plan vélo + nat + course construit autour de ta course A. Course à pied : 10 km, semi ou marathon, séances calées sur ton niveau et ton objectif de temps.</p>
-    <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn primary sm" data-trisetup="1">🏁 Triathlon</button><button class="btn primary sm" data-runsetup="1">🏃 10 km · semi · marathon</button></div></div>`;
+    <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn primary sm" data-trisetup="1">🏁 Triathlon</button><button class="btn primary sm" data-runsetup="1">🏃 10 km · semi · marathon</button><button class="btn sm" data-freegoal="1">🎯 Pas de plan, juste un objectif hebdo</button></div></div>`;
 }
 
 /* ----- Carrousel d'arches (programme) ----- */
