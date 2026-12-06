@@ -149,7 +149,7 @@ function todayHTML(){
   const tiles = [
     { k:'prog', l:'Programme', v:`${wk.done}/${wk.total}`, u:'', sub: triOn() ? `cette semaine · J-${Math.max(0, diffDays(t, tri().race.date))}` : `cette semaine · ${done}/${p.minSessions} au total` },
     { k:'forme', l:'Énergie', v:sc ? sc.v : ll ? Math.round(ll.tsb) : '—', u:'', col: sc ? battCol(sc.v) : null, sub:sc ? { ok:'Prêt', mid:'Correct', warn:'Prudence', bad:'Récupère' }[sc.level] + ' · sur 100' : 'forme de charge (TSB)' },
-    { k:'heures', l:'Heures de sport', v:fmtH(sh.cur), u:'h', sub:`${sh.cur>=sh.prev?'+':'−'}${fmtH(Math.abs(sh.cur-sh.prev))} h vs 7 j précédents` },
+    { k:'heures', l:'Heures de sport', v:fmtHM(sh.cur), u:'', sub:`${sh.cur>=sh.prev?'+':'−'}${fmtHM(sh.cur-sh.prev)} vs 7 j précédents` },
     { k:'defis', l:'Défis', v:chPct, u:'%', sub:chs.length ? [chs[0].name, ...chs.slice(1).map(x=>`${x.name} ${x.pct} %`)].join(' · ') : '' },
   ];
   if (!TODAY_PANE) return h + formeAdviceHTML() + RunAdapt.bannerHTML() + guideCardHTML() + recapBannerHTML() + homeHTML({ wk, sh, sc, ll, chs });
@@ -265,13 +265,13 @@ function homeHTML({ wk, sh, sc, ll, chs }){
   const ev = db ? db.now : sc ? sc.v : ll ? Math.round(ll.tsb) : '—', el = db ? `${lvl(db.now)} · réveil ${db.v0}` : sc ? { ok:'Prêt', mid:'Correct', warn:'Prudence', bad:'Récupère' }[sc.level] : ll ? 'Forme (TSB)' : 'Santé non reliée';
   const c = activeChallenges().map(c => ({ c, pct: clamp(chTotal(c)/c.target, 0, 1) })).sort((a, b) => b.pct - a.pct)[0];
   const fmtU = (v, u) => u === 'min' ? (v < 1 ? `${Math.round(v*60)} s` : `${(Math.round(v*10)/10).toString().replace('.', ',')} min`) : `${Math.round(v)} ${u}`;
-  const [hi, hf] = fmtH(sh.cur).split(',');
+  const [hi, hf] = fmtHM(sh.cur).split('h');
   return `<div class="home">
     <button class="hero" data-pane="prog" aria-label="Programme : ${wk.done} séances faites sur ${wk.total} cette semaine">${homeRing(wk.total ? wk.done/wk.total : 0, 240, 16, 'var(--h-prog1)', 'var(--h-prog2)', 'hRingP')}
       <span class="in"><span class="lab" style="color:var(--h-prog1)">Programme</span><span class="num0">${wk.done}<small>/${wk.total}</small></span><span class="sub hsub">cette semaine${triOn() ? `<b>J-${Math.max(0, diffDays(t, tri().race.date))}</b>` : ''}</span></span></button>
     <div class="grid">
       <button class="hc" data-pane="heures"><span class="top">${homeIcon('timer', 'var(--h-hrs)')}<span class="lab" style="color:var(--h-hrs)">Heures sport</span></span>
-        <span class="num0">${hi}${hf ? `,${hf}` : ''}<small>h</small></span><span class="sub">${arrow}${up ? '+' : '−'}${fmtH(Math.abs(dh))} h vs 7 j</span>${homeSpark(hrs, 'var(--h-hrs)', 'hSpH')}</button>
+        <span class="num0">${hi}<small>h</small>${hf}</span><span class="sub">${arrow}${up ? '+' : '−'}${fmtHM(dh)} vs 7 j</span>${homeSpark(hrs, 'var(--h-hrs)', 'hSpH')}</button>
       <button class="hc" data-pane="forme"><span class="top">${homeIcon('bolt', 'var(--h-nrg)')}<span class="lab" style="color:var(--h-nrg)">Énergie</span></span>
         <span class="num0">${ev}</span><span class="sub">${esc(el)}</span>${homeSpark(nrg, 'var(--h-nrg)', 'hSpE')}</button>
       <button class="hc wide" data-pane="defis"><span><span class="top"><span class="lab" style="color:var(--h-def)">Défi</span>${c ? `<span class="lab" style="color:var(--text)">${esc(c.c.name)}</span>` : ''}</span>
@@ -296,6 +296,8 @@ function batterySVG(v, w = 132){
 /* ----- Heures de sport (hors vélotaf et marche) ----- */
 const SPORTS3 = { bike:{ l:'Vélo', ic:'🚴' }, swim:{ l:'Natation', ic:'🏊' }, run:{ l:'Course à pied', ic:'🏃' } };
 const fmtH = h => (Math.round(h*10)/10).toFixed(1).replace('.', ',');
+// durée en heures -> « 5h30 » (heures:minutes)
+const fmtHM = h => { const m = Math.round(Math.abs(h)*60); return `${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}`; };
 function sportSessions(){
   const out = [];
   for (const a of S.activities) { if (isVelotaf(a) || !a.durationS) continue; out.push({ ref:'a:'+a.id, name:a.name, date:a.date, ts:a.startTs || 0, sport:'bike', min:a.durationS/60, km:+a.distanceKm || 0, ext:!isIndoor(a), hr:a.avgHr || null }); }
@@ -333,8 +335,8 @@ function sportHoursHTML(){
     const last = rows[N-1], lastPace = [...rows].reverse().find(r => r.pace != null)?.pace;
     const fmtPace = v => v == null ? '—' : sp === 'bike' ? `${v.toFixed(1).replace('.', ',')} km/h` : `${Math.floor(v)}'${String(Math.round((v % 1)*60)).padStart(2, '0')} /${sp === 'run' ? 'km' : '100 m'}`;
     const chart = lineChart({ series, xMin:0, xMax:N-1, yMin:0, yMax:100, h:170, xLabels:xl, yTicks:4 }).replace(/<text x="\d+(\.\d+)?" y="[\d.]+" text-anchor="end">\d+<\/text>/g, '');
-    h += `<div class="card"><div class="row between"><h2>${S3.ic} ${S3.l}</h2><span class="muted small num">${fmtH(tot)} h · ${Math.round(rows.reduce((s, r) => s + r.km, 0))} km</span></div>
-      <div class="mleg" style="margin:0 0 6px"><span><i style="background:${COL.t}"></i>Temps <b class="num" style="color:var(--text)">${fmtH(last.h)} h</b></span><span><i style="background:${COL.k}"></i>Km <b class="num" style="color:var(--text)">${Math.round(last.km)}</b></span><span><i style="background:${COL.p}"></i>Allure <b class="num" style="color:var(--text)">${fmtPace(lastPace)}</b></span></div>
+    h += `<div class="card"><div class="row between"><h2>${S3.ic} ${S3.l}</h2><span class="muted small num">${fmtHM(tot)} · ${Math.round(rows.reduce((s, r) => s + r.km, 0))} km</span></div>
+      <div class="mleg" style="margin:0 0 6px"><span><i style="background:${COL.t}"></i>Temps <b class="num" style="color:var(--text)">${fmtHM(last.h)}</b></span><span><i style="background:${COL.k}"></i>Km <b class="num" style="color:var(--text)">${Math.round(last.km)}</b></span><span><i style="background:${COL.p}"></i>Allure <b class="num" style="color:var(--text)">${fmtPace(lastPace)}</b></span></div>
       ${chart}<p class="tiny muted" style="margin:4px 0 0">Valeurs de la semaine en cours${sp === 'bike' ? ' · vitesse sur les sorties extérieures' : sp === 'run' ? ' · courbe d\'allure : plus haut = plus rapide' : ' · courbe d\'allure : plus haut = plus rapide'}.</p>${lastSessionsHTML(sp, ss)}</div>`;
   }
   return h;

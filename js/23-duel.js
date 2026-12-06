@@ -35,7 +35,7 @@ const Duel = (() => {
   const n1 = v => v.toFixed(1).replace('.', ','), n0 = v => Math.round(v).toLocaleString('fr-FR');
   // manches : [libellé, clé, format, plus haut = mieux]
   const ROUNDS = [
-    ['⏱️ Heures de sport', 'h', v => fmtH(v) + ' h', true],
+    ['⏱️ Heures de sport', 'h', v => fmtHM(v), true],
     ['🚴 Kilomètres vélo', 'bikeKm', v => n0(v) + ' km', true],
     ['⛰️ Dénivelé vélo', 'bikeDp', v => n0(v) + ' m', true],
     ['💨 Vitesse dehors', 'spd', v => n1(v) + ' km/h', true],
