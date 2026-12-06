@@ -32,10 +32,10 @@ const out = process.env.SCRATCH || '.'; let ok = true; const assert = (c, m) => 
 const order = await pg.$$eval('.home [data-pane]', ts => ts.map(t => t.dataset.pane));
 const hc = (await pg.locator('.home [data-pane="heures"]').innerText()).replace(/\s+/g, ' ');
 console.log('accueil', order.join(), '|', hc);
-// 7 j (26/10→01/11) : SS 61 + renfo 42 + nat 46 + course 56 + course 44 + nat 35 = 284 min = 4,7 h (vélotaf exclu)
+// 7 j (26/10→01/11) : SS 61 + renfo 42 + nat 46 + course 56 + course 44 + nat 35 = 284 min = 4h44 (vélotaf exclu)
 // 7 j précédents (19→25/10) : course 39 + 44 + nat 37 + vélo 212 = 332 min = 5,5 h (marche exclue)
 assert(order.join() === 'prog,heures,forme,defis', 'accueil : Programme, Heures sport, Énergie, Défi');
-assert(/4,7 ?h/i.test(hc) && /−0,8 h vs 7 j/i.test(hc), 'Heures sport : 4,7 h sur 7 j glissants, −0,8 h vs les 7 j précédents');
+assert(/4 ?h ?44/i.test(hc) && /−0h48 vs 7 j/i.test(hc), 'Heures sport : 4h44 sur 7 j glissants, −0h48 vs les 7 j précédents');
 await pg.locator('.home').screenshot({ path: out + '/tiles.png' });
 await pg.tap('.home [data-pane="heures"]'); await pg.waitForTimeout(300);
 const cards = await pg.$$eval('#todayPane .card h2', h => h.map(x => x.textContent)); console.log('heures cards', cards);

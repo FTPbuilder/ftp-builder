@@ -803,6 +803,11 @@ const VELOTAF_KM = [5, 9];
 const isVelotafKm = km => km != null && +km >= VELOTAF_KM[0] && +km <= VELOTAF_KM[1];
 const isVelotaf = a => a.cat ? a.cat === 'taf' : !isIndoor(a) && isVelotafKm(a.distanceKm);
 const actCat = a => isIndoor(a) ? 'ht' : isVelotaf(a) ? 'taf' : 'out';
+// calendrier : une couleur par sport ; la légende ne montre que ceux présents dans le mois affiché
+const CAL_CATS = [['in', 'Home trainer', 'var(--accent)'], ['ext', 'Extérieur', 'var(--z2)'], ['taf', 'Vélotaf', 'var(--z4)'], ['sw', 'Nat', 'var(--swim)'], ['rn', 'Course', 'var(--run)'],
+  ['st', 'Renfo', '#b48cff'], ['wk', 'Marche', '#d9a066'], ['es', 'Escaliers', '#ff6fb5'], ['mob', 'Mobilité', '#7dd3fc'], ['oth', 'Autre sport', 'var(--muted)']];
+const calCatW = e => e.sport === 'bike' ? (Health.bikeIndoor(e.w) ? 'in' : isVelotafW(e.w) ? 'taf' : 'ext')
+  : { swim:'sw', run:'rn', strength:'st', walk:'wk', mobility:'mob' }[e.sport] || (/escalier|stair|stepper/i.test(e.w.type || '') ? 'es' : 'oth');
 const isVelotafW = w => !Health.bikeIndoor(w) && isVelotafKm(w.distance_km);
 function monthHTML(){
   const t = todayISO();
@@ -813,6 +818,7 @@ function monthHTML(){
   const MONTHS_L = ['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   let cells = DOW.map(d => `<div class="dh">${d.slice(0,1)}</div>`).join('');
   let done = 0, missed = 0, indoor = 0, outdoor = 0, others = 0, taf = 0;
+  const used = new Set(), nCat = {}; let anyRing = false, anyTriRing = false;
   const extraByDay = {}; for (const e of Health.extraWorkouts()) (extraByDay[e.date] ||= []).push(e);
   for (let d = start; d <= end; d = addDays(d, 1)) {
     const inMonth = d.slice(0, 7) === calMonth;
@@ -824,7 +830,9 @@ function monthHTML(){
     const planned = d >= t && plan.some(s => s.status === 'planned');
     if (inMonth) { if (miss) missed++; for (const a of acts) { if (isVelotaf(a)) { taf++; continue; } done++; isIndoor(a) ? indoor++ : outdoor++; } for (const e of extra) { if (e.sport === 'bike') { if (isVelotafW(e.w)) { taf++; continue; } done++; Health.bikeIndoor(e.w) ? indoor++ : outdoor++; } else others++; } }
     const rings = [...(planned ? plan.filter(s => s.status === 'planned').map(() => 'pl') : []), ...tpl.map(x => x.sport === 'race' ? 'race' : 'pl ' + (x.sport === 'swim' ? 'sw' : 'rn'))];
-    const dots = [...acts.map(a => isIndoor(a) ? 'in' : isVelotaf(a) ? 'taf' : 'ext'), ...extra.map(e => e.sport === 'bike' ? (Health.bikeIndoor(e.w) ? 'in' : isVelotafW(e.w) ? 'taf' : 'ext') : e.sport === 'swim' ? 'sw' : e.sport === 'run' ? 'rn' : 'oth'), ...rings].slice(0, 5).map(c => `<i class="${c}"></i>`).join('');
+    const dcs = [...acts.map(a => isIndoor(a) ? 'in' : isVelotaf(a) ? 'taf' : 'ext'), ...extra.map(calCatW), ...rings].slice(0, 5);
+    if (inMonth) for (const c of dcs) { if (c.startsWith('pl')) { anyRing = true; if (c !== 'pl') anyTriRing = true; } else if (c !== 'race') { used.add(c); nCat[c] = (nCat[c] || 0) + 1; } }
+    const dots = dcs.map(c => `<i class="${c}"></i>`).join('');
  const target = (plan[0]?.id || acts.length || extra.length || tp.length) ? `data-calday="${d}"` : '';
     const title = [...acts.map(a => `${isIndoor(a)?'Home trainer':isVelotaf(a)?'Vélotaf':'Extérieur'} · ${a.name}`), ...extra.map(e => `${e.w.type}${e.w.duration_min ? ' · ' + fmtDur(e.w.duration_min*60) : ''}`), ...tp.map(x => `${triWorkout(x).name} (prévue)`), ...plan.map(s => `${WORKOUTS[s.workoutId].name}${s.status==='done'?' ✓':s.status==='skipped'?' (sautée)':''}`)].join('\n');
     cells += `<div class="c ${inMonth?'':'out'} ${d===t?'today':''} ${miss?'miss':''} ${dots ? 'hasdots' : ''}" ${target} title="${esc(title)}" aria-label="${fmtDate(d)}${miss?', séance manquée':''}">
@@ -833,8 +841,9 @@ function monthHTML(){
   return `<div class="card">
     <div class="mnav"><button data-mnav="-1" aria-label="Mois précédent">‹</button><b>${MONTHS_L[m-1]} ${y}</b><button data-mnav="1" aria-label="Mois suivant">›</button></div>
     <div class="mcal">${cells}</div>
-    <div class="mleg"><span><i style="background:var(--accent)"></i>Home trainer</span><span><i style="background:var(--z2)"></i>Extérieur</span><span><i style="background:var(--z4)"></i>Vélotaf</span>${triOn() || Health.extraWorkouts().some(e => e.sport === 'swim') ? '<span><i style="background:var(--swim)"></i>Nat</span><span><i style="background:var(--run)"></i>Course</span>' : ''}<span><i style="background:var(--muted);opacity:.7"></i>Autre sport</span><span><i class="ring"></i>Prévue${triOn() ? ' (couleur du sport)' : ''}</span><span>😞 Manquée</span></div>
-    <div class="tiny muted" style="margin-top:8px">Ce mois-ci : <b style="color:var(--text)">${done}</b> sortie${done>1?'s':''} vélo (${indoor} home trainer, ${outdoor} extérieur)${taf ? ` · ${taf} vélotaf` : ''}${others ? ` · ${others} autre${others>1?'s':''} sport${others>1?'s':''}` : ''}${missed ? ` · <b style="color:var(--bad)">${missed} manquée${missed>1?'s':''}</b>` : ''}</div>
+    <div class="mleg">${CAL_CATS.filter(([k]) => used.has(k)).map(([, l, c]) => `<span><i style="background:${c}${c === 'var(--muted)' ? ';opacity:.7' : ''}"></i>${l}</span>`).join('')}${anyRing ? `<span><i class="ring"></i>Prévue${anyTriRing ? ' (couleur du sport)' : ''}</span>` : ''}${missed ? '<span>😞 Manquée</span>' : ''}</div>
+    <div class="tiny muted" style="margin-top:8px">Ce mois-ci : ${[done + taf ? `<b style="color:var(--text)">${done}</b> sortie${done>1?'s':''} vélo (${indoor} home trainer, ${outdoor} extérieur)${taf ? ` · ${taf} vélotaf` : ''}` : '',
+      ...CAL_CATS.filter(([k]) => !['in', 'ext', 'taf'].includes(k) && nCat[k]).map(([k, l]) => `<b style="color:var(--text)">${nCat[k]}</b> ${l.toLowerCase()}`)].filter(Boolean).join(' · ') || 'aucune séance'}${missed ? ` · <b style="color:var(--bad)">${missed} manquée${missed>1?'s':''}</b>` : ''}</div>
   </div>`;
 }
 document.addEventListener('click', e => {
