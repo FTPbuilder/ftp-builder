@@ -32,5 +32,5 @@
 ## Notes
 
 - Les sources de synchro (Strava, Intervals.icu) sont citées comme canaux existants côté utilisateur, pas comme choix d'implémentation.
-- Le plafond de hausse de charge (FR-010, SC-007) sera chiffré au plan.
-- Points à trancher éventuellement en `/speckit-clarify` : ordre de livraison run / natation, profondeur de l'analyse natation en v1.
+- Plafond de hausse chiffré en clarification (FR-010, SC-007).
+- Clarifications 2026-12-06 intégrées (5 questions).

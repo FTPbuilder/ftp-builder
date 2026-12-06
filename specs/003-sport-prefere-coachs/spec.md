@@ -12,6 +12,16 @@
 
 L'app sait déjà générer un plan vélo (FTP), un plan triathlon (nat CSS + vélo + course autour de la course A) et un mode course à pied 10 km / semi / marathon. Le questionnaire d'accueil propose aujourd'hui « Sport de prédilection » : Vélo, Triathlon, Course à pied, mais la suite du questionnaire reste centrée sur le vélo. Cette fonctionnalité fait du sport privilégié l'aiguillage du questionnaire et transforme les plans course et natation en véritables coachs : un plan qui se recale chaque semaine et une analyse de chaque séance réalisée, comme le font les applis de coaching running et natation du marché.
 
+## Clarifications
+
+### Session 2026-12-06
+
+- Q: Dans quel ordre livrer les nouveautés ? → A: V1 = questionnaire aiguillé + coach run (plan adaptatif et analyse de course) ; coach natation (User Stories 4 et 5) en V2.
+- Q: Comment s'applique un recalage du plan run ? → A: Automatiquement, avec un message qui dit quoi et pourquoi, et un bouton « annuler » qui rétablit la semaine précédente.
+- Q: Quelle hausse maximale du volume de course d'une semaine à l'autre ? → A: Selon le niveau : +10 % pour débutant/intermédiaire, +15 % pour confirmé/expert.
+- Q: Qui écrit le verdict et le conseil après chaque course ? → A: Verdict calculé par des règles ; conseil rédigé par le coach IA de l'app, avec repli sur un conseil type si l'IA est indisponible.
+- Q: Les séances run partent-elles sur la montre dès la V1 ? → A: Oui, export des séances run structurées (allures cibles) vers la montre comme pour le vélo, avec repli fichier.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Choisir son sport privilégié et avoir un questionnaire adapté (Priority: P1)
@@ -76,11 +86,11 @@ Après chaque sortie course synchronisée (Strava, Intervals.icu, fichier ou sai
 
 ---
 
-### User Story 4 - Programme natation, bassin et eau libre (Priority: P2)
+### User Story 4 - Programme natation, bassin et eau libre (Priority: P2, livraison V2)
 
 Le nageur reçoit des séances générées selon sa CSS, le temps dont il dispose, la taille du bassin et la difficulté voulue. Chaque séance est écrite comme en club : échauffement, éducatifs, corps de séance, retour au calme, avec distances, allures au 100 m et récupérations. Pour l'eau libre, le plan intègre des séances spécifiques : sighting (lever la tête pour s'orienter), nage dans les pieds (drafting), départ groupé, virages de bouée, et des sorties en lac ou en mer avec ou sans combinaison. Chaque séance peut s'ouvrir dans le module 3D « Comprendre la séance » et être envoyée vers la montre.
 
-**Why this priority**: indispensable pour les profils « Natation eau libre » et triathlon, mais moins attendu en premier que le run (le volume d'utilisateurs coureurs est plus grand dans le groupe).
+**Why this priority**: indispensable pour les profils « Natation eau libre » et triathlon, mais livré en V2 après le coach run. En V1, un utilisateur « Natation eau libre » passe le questionnaire et reçoit les séances natation déjà existantes (plan CSS), sans adaptation spécifique eau libre.
 
 **Independent Test**: avec une CSS de 1:45/100 m, 45 min disponibles et un bassin de 25 m, générer une séance et vérifier sa structure (4 parties), sa durée totale (± 10 %) et des allures cohérentes avec la CSS.
 
@@ -94,7 +104,7 @@ Le nageur reçoit des séances générées selon sa CSS, le temps dont il dispos
 
 ---
 
-### User Story 5 - Analyse des séances de natation (Priority: P3)
+### User Story 5 - Analyse des séances de natation (Priority: P3, livraison V2)
 
 Après une séance de natation synchronisée, l'app compare les allures au 100 m réalisées aux cibles, indique la régularité des répétitions et la distance totale par rapport au prévu, rend un verdict et un conseil, et met à jour la CSS estimée quand les données le permettent. En eau libre, elle affiche la distance réelle et l'allure moyenne, et signale une trace très sinueuse (piste : travailler le sighting).
 
@@ -137,9 +147,10 @@ Après une séance de natation synchronisée, l'app compare les allures au 100 m
 - **FR-006**: Le système MUST générer un plan course pour 5 km, 10 km, semi-marathon, marathon et trail (distance + D+), en fonction du niveau, du volume actuel, des jours disponibles et de la date de course.
 - **FR-007**: Chaque séance course MUST afficher ses cibles d'intensité (allure et/ou FC) calculées depuis la VMA ou le meilleur chrono récent, selon des méthodes reconnues.
 - **FR-008**: Les plans trail MUST inclure des séances spécifiques (côtes, marche-course, descente, sorties longues avec dénivelé progressif).
-- **FR-009**: Le système MUST recaler le plan au moins une fois par semaine en tenant compte des séances réalisées, manquées, des sensations saisies et du score de forme, et MUST expliquer chaque recalage en une ou deux phrases.
-- **FR-010**: Le recalage MUST limiter la hausse de charge d'une semaine à l'autre et ne jamais augmenter la charge quand une douleur est déclarée.
+- **FR-009**: Le système MUST recaler le plan automatiquement au moins une fois par semaine en tenant compte des séances réalisées, manquées, des sensations saisies et du score de forme, MUST expliquer chaque recalage en une ou deux phrases et MUST proposer un bouton « annuler » qui rétablit la version précédente de la semaine.
+- **FR-010**: Le recalage MUST limiter la hausse du volume de course d'une semaine à l'autre à +10 % (niveau débutant ou intermédiaire) ou +15 % (niveau confirmé ou expert), et ne jamais augmenter la charge quand une douleur est déclarée.
 - **FR-011**: Les utilisateurs MUST pouvoir déclarer une indisponibilité (dates) ; le plan déplace ou retire les séances concernées.
+- **FR-012a**: Chaque séance run structurée MUST pouvoir être exportée vers la montre avec ses allures cibles, par le même canal que les séances vélo, avec repli par fichier téléchargeable.
 - **FR-012**: Le système MUST maintenir un prédicteur de chrono pour la course objectif, mis à jour après chaque test et chaque recalage, et afficher l'écart avec l'objectif sans l'enjoliver.
 
 **Analyse de course**
@@ -147,11 +158,11 @@ Après une séance de natation synchronisée, l'app compare les allures au 100 m
 - **FR-013**: Pour chaque sortie course reçue (Strava, Intervals.icu, fichier ou saisie manuelle), le système MUST la rattacher automatiquement à la séance prévue du même jour quand elle correspond, ou proposer de la rattacher / classer en sortie libre.
 - **FR-014**: L'analyse MUST comparer allure et FC réalisées aux cibles, par fraction pour les séances fractionnées, et signaler la régularité des splits.
 - **FR-015**: L'analyse MUST détecter une dérive cardiaque significative sur les blocs longs à allure stable et la signaler.
-- **FR-016**: L'analyse MUST produire un verdict (réussie / trop rapide / trop lente / incomplète) et au moins un conseil concret, en réutilisant le principe d'évaluation de séance calibrée de l'app.
+- **FR-016**: L'analyse MUST produire un verdict (réussie / trop rapide / trop lente / incomplète) calculé par des règles déterministes, en réutilisant le principe d'évaluation de séance calibrée de l'app, et au moins un conseil concret rédigé par le coach IA de l'app à partir de ce verdict et des indicateurs ; si l'IA est indisponible, un conseil type correspondant au verdict s'affiche.
 - **FR-017**: Pour le trail, l'analyse MUST tenir compte du dénivelé (allure ajustée à la pente ou effort FC) plutôt que de l'allure brute.
 - **FR-018**: Sans FC ou sans GPS, l'analyse MUST fonctionner en mode dégradé et indiquer les données manquantes.
 
-**Coach natation**
+**Coach natation (V2)**
 
 - **FR-019**: Le système MUST générer des séances natation selon la CSS, le temps disponible, la taille du bassin et la difficulté, structurées en échauffement / éducatifs / corps de séance / retour au calme.
 - **FR-020**: Les distances MUST être compatibles avec la taille du bassin et la durée estimée MUST être à ± 10 % du temps disponible.
@@ -184,7 +195,8 @@ Après une séance de natation synchronisée, l'app compare les allures au 100 m
 - **SC-004**: Après une semaine avec séance clé manquée ou sensations « très dur », la semaine suivante est recalée et expliquée dans 100 % des cas.
 - **SC-005**: Les séances natation générées respectent la durée disponible à ± 10 % et la taille du bassin dans 100 % des cas.
 - **SC-006**: Au moins 70 % des testeurs coureurs/triathlètes du groupe jugent le plan et l'analyse « au niveau ou mieux » que l'appli de coaching qu'ils utilisaient, après 4 semaines.
-- **SC-007**: La hausse de charge hebdomadaire proposée par le recalage ne dépasse jamais le plafond défini, et n'est jamais positive quand une douleur est déclarée.
+- **SC-007**: La hausse de volume hebdomadaire proposée par le recalage ne dépasse jamais +10 % (débutant/intermédiaire) ou +15 % (confirmé/expert), et n'est jamais positive quand une douleur est déclarée.
+- **SC-008**: 100 % des recalages affichent leur motif et peuvent être annulés en une action.
 
 ## Assumptions
 
@@ -195,3 +207,4 @@ Après une séance de natation synchronisée, l'app compare les allures au 100 m
 - L'export montre réutilise les canaux existants ; si une montre ne lit pas un type de séance (ex. natation), l'affichage bord de bassin sert de repli.
 - La constitution (principe I « Entraînement d'abord ») est appliquée à chaque sport : une fonctionnalité doit aider à planifier, exécuter ou mesurer une séance. Un amendement mineur de la constitution sera proposé au plan pour élargir l'objectif au-delà de la seule FTP vélo.
 - Interface en français, mobile d'abord.
+- Hors périmètre V1 : coach natation adaptatif et analyse natation (User Stories 4 et 5, V2).
