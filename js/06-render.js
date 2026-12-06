@@ -52,6 +52,7 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('button[d
 /* ----- Aujourd'hui ----- */
 // séances de la semaine en cours (vélo + nat / course) : faites / prévues, et tout ce qui reste à venir
 function weekCount(){
+  if (freeOn()) return FreeGoal.count(); // sans programme : séances comptées / objectif
   const t = todayISO(), w0 = monday(t), w1 = addDays(w0, 6), inW = d => d >= w0 && d <= w1;
   const refs = swapRefs(), swOk = x => x.swap && x.swap.sp !== 'rest';
   const bike = S.plan.filter(s => (s.status !== 'skipped' || swOk(s)) && inW(s.date) && mandatory(s));
@@ -147,7 +148,7 @@ function todayHTML(){
   const chs = activeChallenges().map(c => ({ name:c.name, pct:Math.floor(clamp(chTotal(c)/c.target*100,0,100)) })).sort((x,y)=>y.pct-x.pct), chPct = chs.length ? chs[0].pct : 0;
   const sh = sportHoursRolling(), wk = weekCount();
   const tiles = [
-    { k:'prog', l:'Programme', v:`${wk.done}/${wk.total}`, u:'', sub: triOn() ? `cette semaine · J-${Math.max(0, diffDays(t, tri().race.date))}` : `cette semaine · ${done}/${p.minSessions} au total` },
+    { k:'prog', l: freeOn() ? 'Objectif' : 'Programme', v:`${wk.done}/${wk.total}`, u:'', sub: freeOn() ? 'séances cette semaine' : triOn() ? `cette semaine · J-${Math.max(0, diffDays(t, tri().race.date))}` : `cette semaine · ${done}/${p.minSessions} au total` },
     { k:'forme', l:'Énergie', v:sc ? sc.v : ll ? Math.round(ll.tsb) : '—', u:'', col: sc ? battCol(sc.v) : null, sub:sc ? { ok:'Prêt', mid:'Correct', warn:'Prudence', bad:'Récupère' }[sc.level] + ' · sur 100' : 'forme de charge (TSB)' },
     { k:'heures', l:'Heures de sport', v:fmtHM(sh.cur), u:'', sub:`${sh.cur>=sh.prev?'+':'−'}${fmtHM(sh.cur-sh.prev)} vs 7 j précédents` },
     { k:'defis', l:'Défis', v:chPct, u:'%', sub:chs.length ? [chs[0].name, ...chs.slice(1).map(x=>`${x.name} ${x.pct} %`)].join(' · ') : '' },
@@ -159,6 +160,8 @@ function todayHTML(){
   if (TODAY_PANE === 'defis') h += Social.html() + Ride.html() + challengesHTML();
   if (TODAY_PANE === 'forme') { const lc = loadCardHTML(), ed = energyDayHTML(); h += (Health.todayCard() || (lc ? '' : ll ? `<div class="card"><h2>Forme</h2><div class="grid3"><div class="kpi"><div class="v num">${Math.round(ll.ctl)}</div><div class="l">Fitness (CTL)</div></div><div class="kpi"><div class="v num">${Math.round(ll.atl)}</div><div class="l">Fatigue (ATL)</div></div><div class="kpi"><div class="v num">${Math.round(ll.tsb)}</div><div class="l">Forme (TSB)</div></div></div><p class="tiny muted" style="margin:10px 0 0">Connecte Apple Santé (Profil › Réglages) pour l'indice de forme du jour.</p></div>` : `<div class="card"><h2>Forme</h2><p class="muted small" style="margin:0">Pas encore de données : importe des séances ou connecte Apple Santé (Profil › Réglages).</p></div>`)) + (ed ? `<div class="card">${ed}</div>` : '') + lc + Health.progressCards(); } // batterie de la journée sous « Énergie du jour »
   if (TODAY_PANE === 'prog') {
+  if (freeOn()) h += FreeGoal.paneHTML(); // sans programme : pas de plan du jour, de phase ni de compteur de séances du plan
+  else {
   h += phaseHTML(true);
   h += todayCardHTML(); // séances du jour, tous sports (nat / course faites remontées d'Intervals / Apple Santé)
   h += arcsHTML(); let pre = '';
@@ -189,12 +192,13 @@ function todayHTML(){
   }
   if (!show.length) h += `<div class="card"><h2>Plan terminé</h2><p class="muted">Plus aucune séance prévue. Régénère un plan depuis le Profil.</p></div>`;
   h += progCard + pre;
+  }
   h += `<div class="card"><h2>Ajouter une activité</h2><p class="muted small" style="margin-top:0">Fichier .fit (Garmin Connect : Exporter l'original · Strava : Exporter l'original) ou saisie manuelle.</p>
     <div class="row"><button class="btn primary" data-log="">Importer / saisir une séance</button></div></div>`;
   // vélo (S.activities) + nat / course (Intervals.icu / Apple Santé), du plus récent au plus ancien
   const tsA = a => a.startTs || Date.parse(a.date + 'T12:00:00') / 1000;
   const recent = [...S.activities.map(a => ({ ts: tsA(a), d: a.date, html: () => actRow(a) })),
-    ...Health.extraWorkouts().filter(e => (e.sport === 'swim' || e.sport === 'run') && (+e.w.duration_min || 0) >= 5).map(e => ({ ts: Date.parse(e.w.start_at) / 1000, d: e.date, html: () => wRow(e) }))]
+    ...Health.extraWorkouts().filter(e => (freeOn() || e.sport === 'swim' || e.sport === 'run') && (+e.w.duration_min || 0) >= 5).map(e => ({ ts: Date.parse(e.w.start_at) / 1000, d: e.date, html: () => wRow(e) }))]
     .sort((x, y) => y.d.localeCompare(x.d) || y.ts - x.ts).slice(0, 3);
   if (recent.length) h += `<div class="card"><h2>Dernières séances</h2>${recent.map(x => x.html()).join('')}</div>`;
   }
@@ -268,7 +272,7 @@ function homeHTML({ wk, sh, sc, ll, chs }){
   const [hi, hf] = fmtHM(sh.cur).split('h');
   return `<div class="home">
     <button class="hero" data-pane="prog" aria-label="Programme : ${wk.done} séances faites sur ${wk.total} cette semaine">${homeRing(wk.total ? wk.done/wk.total : 0, 240, 16, 'var(--h-prog1)', 'var(--h-prog2)', 'hRingP')}
-      <span class="in"><span class="lab" style="color:var(--h-prog1)">Programme</span><span class="num0">${wk.done}<small>/${wk.total}</small></span><span class="sub hsub">cette semaine${triOn() ? `<b>J-${Math.max(0, diffDays(t, tri().race.date))}</b>` : ''}</span></span></button>
+      <span class="in"><span class="lab" style="color:var(--h-prog1)">${freeOn() ? 'Objectif' : 'Programme'}</span><span class="num0">${wk.done}<small>/${wk.total}</small></span><span class="sub hsub">cette semaine${triOn() ? `<b>J-${Math.max(0, diffDays(t, tri().race.date))}</b>` : ''}</span></span></button>
     <div class="grid">
       <button class="hc" data-pane="heures"><span class="top">${homeIcon('timer', 'var(--h-hrs)')}<span class="lab" style="color:var(--h-hrs)">Heures sport</span></span>
         <span class="num0">${hi}<small class="hm">h</small>${hf}</span><span class="sub">${arrow}${up ? '+' : '−'}${fmtHM(dh)} vs 7 j</span>${homeSpark(hrs, 'var(--h-hrs)', 'hSpH')}</button>
@@ -785,7 +789,7 @@ document.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== '
 function wRow(e){
   const w = e.w, km = +w.distance_km || 0, t = new Date(w.start_at);
   const dist = km ? (e.sport === 'swim' ? ` · ${Math.round(km * 1000)} m` : ` · ${km.toFixed(1).replace('.', ',')} km`) : '';
-  return `<div class="hist" data-dayitem="${esc('w:' + w.start_at)}" data-day="${e.date}" style="cursor:pointer"><div style="flex:1;min-width:0"><b>${e.sport === 'swim' ? '🏊' : '🏃'} ${esc(w.type || 'Séance')}</b><div class="tiny muted">${fmtDate(e.date)} · ${t.getHours()}h${pad(t.getMinutes())} · ${fmtDur((+w.duration_min || 0) * 60)}${dist}${w.avg_hr ? ` · ${Math.round(w.avg_hr)} bpm` : ''}${e.tss ? ` · TSS ~${e.tss}` : ''}</div></div></div>`;
+  return `<div class="hist" data-dayitem="${esc('w:' + w.start_at)}" data-day="${e.date}" style="cursor:pointer"><div style="flex:1;min-width:0"><b>${{ swim:'🏊', run:'🏃', strength:'🏋️', walk:'🚶', mobility:'🧘', bike:'🚴' }[e.sport] || '⏱️'} ${esc(w.type || 'Séance')}</b><div class="tiny muted">${fmtDate(e.date)} · ${t.getHours()}h${pad(t.getMinutes())} · ${fmtDur((+w.duration_min || 0) * 60)}${dist}${w.avg_hr ? ` · ${Math.round(w.avg_hr)} bpm` : ''}${e.tss ? ` · TSS ~${e.tss}` : ''}</div></div></div>`;
 }
 function actRow(a){
   const pl = a.planId ? S.plan.find(s=>s.id===a.planId) : null;
@@ -892,6 +896,7 @@ function calHTML(){
   const tweeks = {}; if (triOn()) for (const x of S.triPlan || []) { (tweeks[monday(x.date)] ||= []).push(x); weeks[monday(x.date)] ||= []; }
   const keys = Object.keys(weeks).sort();
   const total = S.plan.length, mand = S.plan.filter(mandatory).length;
+  if (freeOn()) return monthHTML() + FreeGoal.calCardHTML();
   let h = monthHTML() + phaseHTML() + triBannerHTML() + `<div class="card"><div class="row between"><h2>Programme</h2><span class="muted small">${(() => { const w = weekCount(); return `${w.done}/${w.total} cette semaine · ${w.left} à venir`; })()}</span></div>
     <p class="muted small" style="margin:0">Touchez une séance pour la voir, la déplacer ou la changer (« j'ai fait autre chose ») : le programme s'adapte.</p>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="jumpToday">Aller à cette semaine</button><button class="btn sm" data-add="1">+ Ajouter une séance</button><button class="btn sm" data-absence="1">✈︎ Absence / vacances</button></div>
@@ -1502,6 +1507,7 @@ function nextKeys(w0){
 const SP_L = { bike:['🚴','Vélo'], run:['🏃','Course'], swim:['🏊','Nat'], strength:['🏋️','Renfo'], mobility:['🧘','Mobilité'], other:['⏱️','Autre'] };
 const ST_IC = { done:'✅', swap:'🔄', rest:'😴', skipped:'⏭️', missed:'😞', planned:'·', swapped:'🔄' };
 function storySlides(w0){
+  if (freeOn()) return FreeGoal.slides(w0);
   const R = weekReview(w0), P = phases(), nw0 = addDays(w0, 7), nwk = P?.weeks.find(w => w.ws === nw0), NK = nextKeys(nw0);
   const ph = R.wk ? PHASE_INFO[R.wk.ph] : null, totH = Object.values(R.bySp).reduce((a, m) => a + m, 0)/60;
   const V = { ok:{ t:'On track', e:'🎯', c:'var(--ok)', s:'Charge dans les clous : continue comme ça.' }, over:{ t:'Tu charges trop', e:'🔥', c:'var(--bad)', s:'Lève le pied en début de semaine prochaine : la fatigue doit retomber avant la prochaine séance clé.' }, under:{ t:'Pas assez', e:'🪫', c:'var(--warn)', s:'Moins de charge que prévu. Pas de rattrapage en bloc : fais les séances clés de la semaine prochaine, c\'est ce qui compte.' } }[R.v];
@@ -1537,7 +1543,7 @@ function recapWeek(){
 function recapBannerHTML(){
   const w0 = recapWeek(); if (!w0 || !S.profile || w0 < monday(S.profile.startDate)) return '';
   const seen = S.settings.storySeen === w0;
-  return `<button class="recap ${seen ? 'seen' : ''}" data-story="${w0}"><span class="rc-ic">📊</span><span><b>${seen ? 'Revoir le bilan de la semaine' : 'Ton bilan de la semaine est prêt'}</b><small>Charge, verdict, séances clés à venir</small></span><span>›</span></button>`;
+  return `<button class="recap ${seen ? 'seen' : ''}" data-story="${w0}"><span class="rc-ic">📊</span><span><b>${seen ? 'Revoir le bilan de la semaine' : 'Ton bilan de la semaine est prêt'}</b><small>${freeOn() ? 'Séances, objectif, régularité' : 'Charge, verdict, séances clés à venir'}</small></span><span>›</span></button>`;
 }
 let STORY = null;
 function openStory(w0){
@@ -1560,6 +1566,7 @@ function showSlide(i){
 }
 function closeStory(){ const el = document.getElementById('story'); if (el) el.classList.remove('on'); document.body.style.overflow = ''; STORY = null; render(); }
 function storyText(w0){
+  if (freeOn()) return FreeGoal.storyText(w0);
   const R = weekReview(w0), NK = nextKeys(addDays(w0, 7));
   const V = { ok:'On track 🎯', over:'Je charge trop 🔥', under:'Pas assez 🪫' }[R.v];
   return `FTP Builder · semaine du ${fmtShort(R.w0)}\n${R.nSess} séances · ≈ ${R.real} TSS\n${V} : ${R.why.join(' · ')}\nÀ venir : ${NK.map(o => `${DOW[dowMon(o.x.date)]} ${o.i.name}`).join(' · ')}`;
@@ -1730,7 +1737,7 @@ function qHTML(p, onboarding){
   </div>
   ${onboarding ? '' : (() => { const e = p.equip || {}, o = (n, opts, v) => `<select name="${n}">${opts.map(([x, l]) => `<option value="${x}" ${String(v ?? '') === String(x) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
     return `<div class="card"><h2>Mon sport et mon équipement</h2><div class="grid2">
-      <div><label class="f">Sport privilégié</label><select name="sport_sw" data-sport-switch>${[['bike', 'Vélo'], ['tri', 'Triathlon'], ['run', 'Trail / Running'], ['swim', 'Natation eau libre']].map(([x, l]) => `<option value="${x}" ${userSport() === x ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label class="f">Sport privilégié</label><select name="sport_sw" data-sport-switch>${[['bike', 'Vélo'], ['tri', 'Triathlon'], ['run', 'Trail / Running'], ['swim', 'Natation eau libre'], ['free', 'Sans programme (objectif hebdo)']].map(([x, l]) => `<option value="${x}" ${userSport() === x ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       ${nb ? '' : `<div><label class="f">Home trainer</label>${o('eq_trainer', [['smart', 'Connecté (ERG)'], ['classic', 'Classique'], ['none', 'Aucun']], e.trainer || 'smart')}</div>
       <div><label class="f">Capteur de puissance</label>${o('eq_pm', [['1', 'Oui'], ['0', 'Non']], e.pm ? 1 : 0)}</div>`}
       <div><label class="f">Ceinture cardio</label>${o('eq_hr', [['1', 'Oui'], ['0', 'Non']], e.hr === false ? 0 : 1)}</div>
@@ -1800,7 +1807,7 @@ function bindQuestionnaire(onboarding){
   const f = $('#qform'); if (!f) return;
   let base = onboarding ? _draft : structuredClone(S.profile);
   const refresh = () => { base = readForm(base); if (onboarding) _draft = base; const g = $('#goalCheck'); if (g) g.innerHTML = goalCheckText(base); };
-  f.querySelector('[data-sport-switch]')?.addEventListener('change', e => { const v = e.target.value; e.target.value = userSport(); SportSwitch.open(v); });
+  f.querySelector('[data-sport-switch]')?.addEventListener('change', e => { const v = e.target.value; e.target.value = userSport(); if (v === 'free') FreeGoal.open(); else SportSwitch.open(v); });
   f.addEventListener('input', refresh);
   f.querySelectorAll('.day[data-day]').forEach(el => el.addEventListener('click', e => {
     const inp = el.querySelector('input');
@@ -1874,7 +1881,7 @@ function profileHTML(){
   if (PROFILE_PANE === 'gpx') return Library.gpxPane();
   if (PROFILE_PANE === 'garage') return Garage.pane();
   if (PROFILE_PANE === 'requests' && Garage.Adm.is) return Garage.reqPane();
-  return `<div class="set-row">${settingsBtnHTML()}${Garage.reqTileHTML()}</div>` + Library.squaresHTML() + Garage.tileHTML() + Library.racesHTML() + RunAdapt.historyHTML() + qHTML(S.profile, false) + `<div class="card"><h2>Données</h2>
+  return `<div class="set-row">${settingsBtnHTML()}${Garage.reqTileHTML()}</div>` + Library.squaresHTML() + Garage.tileHTML() + Library.racesHTML() + RunAdapt.historyHTML() + (freeOn() ? FreeGoal.calCardHTML() : '') + qHTML(S.profile, false) + `<div class="card"><h2>Données</h2>
     <div class="row" style="margin-bottom:8px"><button class="btn" data-tour="open">Revoir la visite guidée</button></div>
     <div class="row"><button class="btn" id="expJson">Exporter mes données (JSON)</button><button class="btn" id="impJson">Importer</button>
     <select id="themeSel" style="width:auto"><option value="auto">Thème auto</option><option value="dark">Sombre</option><option value="light">Clair</option></select></div>

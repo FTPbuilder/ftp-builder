@@ -157,7 +157,7 @@ const TRI_DEF = () => ({ enabled:false, race:{ name:'AlpsMan Half', date:'2027-0
 const tri = () => S.tri || null;
 const triOn = () => !!(S.tri && S.tri.enabled);
 // sport privilégié (spec 003) : un coureur ou un nageur n'a pas de plan vélo (S.plan vide, écrans FTP masqués)
-const userSport = () => ['bike', 'tri', 'run', 'swim'].includes(S.profile?.sport) ? S.profile.sport : 'bike';
+const userSport = () => ['bike', 'tri', 'run', 'swim', 'free'].includes(S.profile?.sport) ? S.profile.sport : 'bike'; // free : sans programme, objectif de séances / semaine
 const bikeOn = () => !S.profile || ['bike', 'tri'].includes(userSport());
 // allures : nat en s/100 m (par rapport à la CSS), course en s/km (par rapport à l'allure seuil)
 const SW_Z = { z1:{ l:'souple', k:15, pct:87 }, z2:{ l:'aérobie', k:7, pct:94 }, css:{ l:'CSS', k:0, pct:100 }, race:{ l:'allure course', k:4, pct:97 }, fast:{ l:'rapide', k:-5, pct:104 }, max:{ l:'à fond', k:-10, pct:110 }, drill:{ l:'éducatifs', k:20, pct:82 } };
