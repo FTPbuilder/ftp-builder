@@ -30,6 +30,8 @@ const Cloud = (() => {
     await Health.load(sb);
     runAdaptNow(); // recalage hebdomadaire du plan course, une fois les séances de la semaine arrivées
     render(); window.splashReady?.(); // données là : l'écran d'ouverture peut s'effacer
+    // comptes Strava connectés avant l'import multisport : rattrapage unique de la course, natation, renfo et HIIT (90 jours)
+    if (strava.connected && !S.stravaAllSports) { S.stravaAllSports = 1; save(); syncStrava(90); } // en fond, après l'écran d'ouverture
     Social.load().then(async () => { await Ride.load(); if (TAB === 'today' && TODAY_PANE === 'defis') render(); });
     Tour.maybe(); // visite guidée : une fois, juste après l'authentification
     Survey.maybe(); // questionnaire d'avis : une fois, si la visite guidée n'est pas en cours
@@ -264,15 +266,18 @@ const Cloud = (() => {
     if (error || data?.error) return toast('Strava : ' + (data?.error || error.message));
     toast(`Strava connecté${data.athlete?.firstname ? ' : ' + data.athlete.firstname : ''} 🚴${data.webhook && !data.webhook.subscribed ? ' (synchro auto à finaliser)' : ''}`);
     if (data.webhook && !data.webhook.subscribed) console.warn('webhook Strava', data.webhook);
-    await syncStrava(30);
+    S.stravaAllSports = 1; save(); // l'import inclut déjà tous les sports
+    await syncStrava(90);
   }
   async function syncStrava(days=14){
     if (busy) return; busy = true;
     try {
       const { data, error } = await sb.functions.invoke('strava', { body: { action:'sync', days } });
       if (error || data?.error) throw new Error(data?.error || error.message);
-      const n = await importInbox();
-      toast(n ? `${n} sortie${n>1?'s':''} importée${n>1?'s':''} depuis Strava` : 'Rien de nouveau sur Strava');
+      const n = await importInbox(), o = data?.others || 0;
+      if (o) await Health.load(sb); // course, natation, renfo, HIIT : rangés avec les séances Apple Santé
+      const parts = [n && `${n} sortie${n>1?'s':''} vélo`, o && `${o} séance${o>1?'s':''} course/natation/renfo`].filter(Boolean);
+      toast(parts.length ? `Strava : ${parts.join(' et ')} importée${n+o>1?'s':''}` : 'Rien de nouveau sur Strava');
     } catch(e){ toast('Strava : ' + e.message); } finally { busy = false; render(); }
   }
   async function disconnectStrava(){

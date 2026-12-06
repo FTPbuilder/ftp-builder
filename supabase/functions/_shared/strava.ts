@@ -33,14 +33,75 @@ export async function accessTokenFor(db: SupabaseClient, where: { user_id?: stri
   return { token: j.access_token as string, user_id: t.user_id as string };
 }
 
-const RIDES = new Set(["Ride", "VirtualRide", "EBikeRide", "GravelRide", "MountainBikeRide"]);
+export const RIDES = new Set(["Ride", "VirtualRide", "EBikeRide", "GravelRide", "MountainBikeRide"]);
+// autres sports importés depuis Strava -> health_workouts (même table que les séances Apple Santé / Intervals.icu)
+export const OTHERS: Record<string, string> = {
+  Run: "Course à pied", TrailRun: "Trail", VirtualRun: "Course (tapis)",
+  Swim: "Natation", OpenWaterSwim: "Natation eau libre",
+  WeightTraining: "Renforcement musculaire", HighIntensityIntervalTraining: "HIIT",
+};
+const LAPS: Record<string, string> = { Run: "run", TrailRun: "run", VirtualRun: "run", Swim: "swim", OpenWaterSwim: "swim" };
+export const sportOf = (a: Record<string, unknown>) => String(a.sport_type ?? a.type ?? "");
+export const isOther = (a: Record<string, unknown>) => sportOf(a) in OTHERS;
+const kmh = (v: unknown) => (v != null && Number(v) > 0 ? +(Number(v) * 3.6).toFixed(1) : null);
 
-// Récupère une activité + ses flux et la dépose dans strava_inbox (vélo uniquement)
+// séance course / trail / natation / renfo / HIIT (résumé Strava suffisant) -> health_workouts ; intervalles course/natation -> workout_laps
+export async function ingestOther(db: SupabaseClient, token: string, user_id: string, a: Record<string, unknown>, budget = { laps: 99 }) {
+  const type = sportOf(a);
+  const s = new Date(String(a.start_date));
+  if (isNaN(s.getTime()) || !a.moving_time) return { skipped: true };
+  const row = {
+    user_id, start_at: s.toISOString(), end_at: a.elapsed_time ? new Date(s.getTime() + Number(a.elapsed_time) * 1000).toISOString() : null,
+    type: OTHERS[type], duration_min: Number(a.moving_time) / 60, distance_km: a.distance ? Number(a.distance) / 1000 : null,
+    energy_kcal: (a.calories as number) || null, avg_hr: (a.average_heartrate as number) ?? null, source: "Strava", indoor: null,
+    elevation_m: a.total_elevation_gain != null ? Math.round(Number(a.total_elevation_gain)) : null,
+    avg_speed_kmh: kmh(a.average_speed), max_speed_kmh: kmh(a.max_speed), updated_at: new Date().toISOString(),
+  };
+  // même séance déjà là (montre via Apple Santé, Intervals.icu) à ±5 min : on complète seulement les champs vides
+  const { data: near } = await db.from("health_workouts").select("*").eq("user_id", user_id)
+    .gte("start_at", new Date(s.getTime() - 300000).toISOString()).lte("start_at", new Date(s.getTime() + 300000).toISOString());
+  let added = false;
+  if (near && near.length) {
+    const o = near[0] as Record<string, unknown>, patch: Record<string, unknown> = {};
+    for (const k of ["end_at", "duration_min", "distance_km", "energy_kcal", "avg_hr", "elevation_m", "avg_speed_kmh", "max_speed_kmh"]) if (o[k] == null && (row as Record<string, unknown>)[k] != null) patch[k] = (row as Record<string, unknown>)[k];
+    if (Object.keys(patch).length) await db.from("health_workouts").update(patch).eq("user_id", user_id).eq("start_at", o.start_at);
+  } else { await db.from("health_workouts").upsert(row); added = true; }
+  // intervalles + flux temps/distance/FC (course, natation), une seule fois par séance
+  if (LAPS[type] && budget.laps > 0) {
+    const icu_id = `strava:${a.id}`;
+    const { data: have } = await db.from("workout_laps").select("icu_id").eq("user_id", user_id).eq("icu_id", icu_id).maybeSingle();
+    if (!have) {
+      budget.laps--; // 2 appels Strava par séance : plafonné par synchro (limite 100 appels / 15 min)
+      try {
+        const h = { Authorization: `Bearer ${token}` };
+        const n = (v: unknown, k = 0) => (v == null || !isFinite(Number(v)) ? null : +Number(v).toFixed(k));
+        const lr = await fetch(`https://www.strava.com/api/v3/activities/${a.id}/laps`, { headers: h });
+        const raw = lr.ok ? await lr.json() as Record<string, unknown>[] : [];
+        const intervals = raw.map((x) => ({ d: n(x.distance) ?? 0, t: n(x.moving_time) ?? 0, e: n(x.elapsed_time) ?? n(x.moving_time) ?? 0, hr: n(x.average_heartrate), w: 1 })).filter((x) => x.e > 0);
+        const sr = await fetch(`https://www.strava.com/api/v3/activities/${a.id}/streams?keys=time,distance,heartrate&key_by_type=true`, { headers: h });
+        const st = sr.ok ? await sr.json() : {};
+        const t = (st.time?.data ?? []) as number[], d = (st.distance?.data ?? []) as number[], hr = (st.heartrate?.data ?? []) as number[];
+        let sm = null;
+        if (t.length > 10 && d.length === t.length) {
+          const k = Math.max(1, Math.ceil(t.length / 1500)), idx: number[] = [];
+          for (let i = 0; i < t.length; i += k) idx.push(i);
+          if (idx[idx.length - 1] !== t.length - 1) idx.push(t.length - 1);
+          sm = { t: idx.map((i) => t[i]), d: idx.map((i) => n(d[i], 1)), hr: hr.length === t.length ? idx.map((i) => hr[i] ?? null) : null };
+        }
+        if (sm || intervals.length) await db.from("workout_laps").upsert({ user_id, icu_id, start_at: s.toISOString(), sport: LAPS[type], laps: { v: 2, intervals, s: sm }, updated_at: new Date().toISOString() });
+      } catch { /* sans intervalles */ }
+    }
+  }
+  return { ok: true, added };
+}
+
+// Récupère une activité + ses flux et la dépose dans strava_inbox (vélo) ou health_workouts (autres sports suivis)
 export async function ingestActivity(db: SupabaseClient, token: string, user_id: string, stravaId: number) {
   const h = { Authorization: `Bearer ${token}` };
   const ar = await fetch(`https://www.strava.com/api/v3/activities/${stravaId}`, { headers: h });
   if (!ar.ok) throw new Error(`activity ${stravaId}: ${ar.status}`);
   const a = await ar.json();
+  if (isOther(a)) return await ingestOther(db, token, user_id, a);
   if (!RIDES.has(a.sport_type) && !RIDES.has(a.type)) return { skipped: true };
   const sr = await fetch(`https://www.strava.com/api/v3/activities/${stravaId}/streams?keys=time,watts,heartrate,cadence,latlng,altitude,distance,velocity_smooth&key_by_type=true`, { headers: h });
   const streams = sr.ok ? await sr.json() : null;

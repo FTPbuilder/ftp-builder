@@ -1,6 +1,6 @@
 // Webhook Strava (public, sans JWT) :
 //  GET  : validation de l'abonnement (hub.challenge) avec STRAVA_VERIFY_TOKEN
-//  POST : événement -> nouvelle activité rapatriée dans strava_inbox, désautorisation -> tokens supprimés
+//  POST : événement -> nouvelle activité rapatriée dans strava_inbox (vélo) ou health_workouts (course, natation, renfo, HIIT), désautorisation -> tokens supprimés
 //  Sécurité : l'URL est publique, donc on ignore tout événement qui ne porte pas notre subscription_id,
 //  et une désautorisation n'efface les jetons que si Strava confirme que l'accès est révoqué.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";

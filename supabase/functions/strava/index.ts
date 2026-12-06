@@ -1,11 +1,11 @@
 // Actions Strava appelées par l'app (JWT Supabase requis) :
 //  { action: "exchange", code }  -> connecte le compte Strava
-//  { action: "sync", days? }     -> rapatrie les sorties vélo des N derniers jours
+//  { action: "sync", days? }     -> rapatrie les sorties vélo (strava_inbox) et la course, natation, renfo, HIIT (health_workouts) des N derniers jours
 //  { action: "disconnect" }      -> révoque et supprime les tokens
 //  { action: "history", days? }  -> résumé de toutes les activités des N derniers jours (400 par défaut), pour le Duel contre moi-même
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
-import { admin, tokenRequest, accessTokenFor, ingestActivity, ensureSubscription, cors, json } from "../_shared/strava.ts";
+import { admin, tokenRequest, accessTokenFor, ingestActivity, ingestOther, isOther, RIDES, sportOf, ensureSubscription, cors, json } from "../_shared/strava.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -35,18 +35,27 @@ Deno.serve(async (req) => {
       if (!tk) return json({ error: "Strava non connecté" }, 400);
       const days = Math.min(Math.max(Number(body.days) || 14, 1), 120);
       const after = Math.floor(Date.now() / 1000) - days * 86400;
-      const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${after}&per_page=60`, { headers: { Authorization: `Bearer ${tk.token}` } });
-      if (!r.ok) throw new Error(`liste Strava ${r.status}`);
-      const list = await r.json();
+      const list: Record<string, unknown>[] = [];
+      for (let page = 1; page <= 3; page++) {
+        const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${after}&per_page=100&page=${page}`, { headers: { Authorization: `Bearer ${tk.token}` } });
+        if (!r.ok) throw new Error(`liste Strava ${r.status}`);
+        const l = await r.json() as Record<string, unknown>[]; list.push(...l);
+        if (l.length < 100) break;
+      }
       const { data: known } = await db.from("strava_inbox").select("strava_id").eq("user_id", user.id);
       const seen = new Set((known ?? []).map((k) => Number(k.strava_id)));
-      let added = 0;
+      let added = 0, others = 0; const budget = { laps: 25 };
       for (const a of list) {
-        if (seen.has(a.id)) continue;
-        const res = await ingestActivity(db, tk.token, user.id, a.id);
+        if (isOther(a)) { // course, trail, natation, renfo, HIIT : le résumé de la liste suffit
+          const res = await ingestOther(db, tk.token, user.id, a, budget);
+          if ((res as { added?: boolean }).added) others++;
+          continue;
+        }
+        if (!RIDES.has(sportOf(a)) || seen.has(Number(a.id))) continue;
+        const res = await ingestActivity(db, tk.token, user.id, Number(a.id));
         if ((res as { ok?: boolean }).ok) added++;
       }
-      return json({ added });
+      return json({ added, others });
     }
 
     if (body.action === "disconnect") {
