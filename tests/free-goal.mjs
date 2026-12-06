@@ -46,6 +46,12 @@ await pg.locator('#todayPane').screenshot({ path: out + '/free-pane.png' });
 await pg.evaluate(() => document.querySelector('button[data-tab=cal]').click()); await pg.waitForTimeout(400);
 const cal = await pg.locator('body').innerText();
 assert(/Mon objectif/i.test(cal) && !/Préparer une course/i.test(cal), 'calendrier : carte « Mon objectif », pas de programme');
+// barre de l'historique touchée : détail de la semaine
+await pg.locator('[data-fgw="2026-11-30"]').first().dispatchEvent('click'); await pg.waitForTimeout(300);
+const wd = await pg.locator('#dlgBody').innerText();
+assert(/2\/3/.test(wd) && /Course\s*×1/.test(wd) && /Renfo\s*×1/.test(wd) && /sport non compté/.test(wd), 'barre touchée : sports comptés de la semaine');
+await pg.screenshot({ path: out + '/free-week.png' });
+await pg.evaluate(() => closeDlg());
 // bilan du dimanche
 await pg.evaluate(() => document.querySelector('button[data-tab=today]').click()); await pg.waitForTimeout(300);
 const ban = await pg.locator('[data-story]').first().innerText();

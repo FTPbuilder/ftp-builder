@@ -37,13 +37,13 @@ const FreeGoal = (() => {
   const sportsTxt = g => g.sports.map(c => CAT[c]?.[2].split(' · ')[0].toLowerCase()).filter(Boolean).join(', ');
 
   // historique : barres par semaine, trait = objectif
-  function histSVG(H, W = 680, Hh = 130){
+  function histSVG(H, W = 680, Hh = 130, click = true){
     const g = G(), mx = Math.max(g.perWeek + 1, ...H.map(w => w.n)), L = 24, R = 6, T = 8, B = 20, bw = (W - L - R)/H.length;
     const Y = v => T + (1 - v/mx)*(Hh - T - B);
     let s = `<line x1="${L}" x2="${W-R}" y1="${Y(g.perWeek)}" y2="${Y(g.perWeek)}" stroke="var(--text)" stroke-dasharray="5 4" opacity=".6"/><text x="${L-5}" y="${Y(g.perWeek)+4}" text-anchor="end">${g.perWeek}</text>`;
     H.forEach((w, i) => { const x = L + i*bw + bw*0.18, h = Math.max(2, (Hh - T - B) - (Y(w.n) - T));
       s += `<rect x="${x}" y="${Y(w.n)}" width="${bw*0.64}" height="${w.n ? h : 2}" rx="4" fill="${w.hit ? 'var(--ok)' : w.n ? 'var(--warn)' : 'var(--line)'}"/>${w.n ? `<text x="${x + bw*0.32}" y="${Y(w.n) - 4}" text-anchor="middle">${w.n}</text>` : ''}
-        <text x="${x + bw*0.32}" y="${Hh-5}" text-anchor="middle">${fmtShort(w.w0).replace(/\.$/, '')}</text>`; });
+        <text x="${x + bw*0.32}" y="${Hh-5}" text-anchor="middle">${fmtShort(w.w0).replace(/\.$/, '')}</text>${click ? `<rect x="${L + i*bw}" y="0" width="${bw}" height="${Hh}" fill="transparent" data-fgw="${w.w0}" style="cursor:pointer"><title>Voir la semaine du ${fmtShort(w.w0)}</title></rect>` : ''}`; });
     return `<svg class="chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Séances par semaine">${s}</svg>`;
   }
   const row = (x, why) => `<div class="hist" style="${why ? 'opacity:.55' : ''}"><div style="flex:1;min-width:0"><b>${CAT[x.cat]?.[1] || '⏱️'} ${esc(x.l)}</b><div class="tiny muted">${DOW[dowMon(x.date)]} ${fmtShort(x.date)} · ${fmtDur(x.min*60)}${why ? ` · ${why}` : ''}</div></div><span>${why ? '' : '✅'}</span></div>`;
@@ -56,13 +56,13 @@ const FreeGoal = (() => {
       ${st ? `<div class="note ok" style="margin:0 0 8px">🔥 ${n2(st, 'semaine')} d'affilée à l'objectif</div>` : ''}
       ${W.all.length ? W.all.map(x => row(x, W.why(x))).join('') : '<p class="muted small">Aucune séance cette semaine pour l\'instant.</p>'}
       <h3 style="margin:14px 0 2px;font-size:14px">8 dernières semaines</h3>${histSVG(H)}
-      <p class="tiny muted" style="margin:4px 0 0">Vert : objectif atteint · orange : en dessous. Une séance compte si son sport est coché et qu'elle dure au moins ${g.minMin} min.</p></div>`;
+      <p class="tiny muted" style="margin:4px 0 0">Vert : objectif atteint · orange : en dessous · touche une barre pour le détail. Une séance compte si son sport est coché et qu'elle dure au moins ${g.minMin} min.</p></div>`;
   }
   function calCardHTML(){
     const W = week(monday(todayISO())), g = W.g, H = history(W.w0, 12);
     return `<div class="card"><div class="row between"><h2>Mon objectif</h2><button class="btn sm" data-freegoal="1">Modifier</button></div>
       <p class="small muted" style="margin:0 0 4px">${g.perWeek} séances par semaine · ${esc(sportsTxt(g))} · ${g.minMin} min minimum · sans programme</p>
-      ${histSVG(H)}<p class="tiny muted" style="margin:4px 0 0">${H.filter(w => w.hit).length} semaine${H.filter(w => w.hit).length > 1 ? 's' : ''} sur 12 à l'objectif.</p></div>`;
+      ${histSVG(H)}<p class="tiny muted" style="margin:4px 0 0">${H.filter(w => w.hit).length} semaine${H.filter(w => w.hit).length > 1 ? 's' : ''} sur 12 à l'objectif · touche une barre pour voir le détail.</p></div>`;
   }
   // bilan de la semaine (story) : résultat, détail, régularité, semaine prochaine
   function slides(w0){
@@ -76,7 +76,7 @@ const FreeGoal = (() => {
     const s2 = `<div class="sty-k">Le détail</div><div class="sty-h">${n2(W.all.length, 'séance')} enregistrée${W.all.length > 1 ? 's' : ''}</div>
       <div class="sty-list">${W.all.map(x => { const why = W.why(x); return `<div class="sty-li ${why ? 'skipped' : 'done'}"><span class="num">${DOW[dowMon(x.date)]}</span><span>${CAT[x.cat]?.[1] || '⏱️'} ${esc(x.l)}<small> · ${fmtDur(x.min*60)}${why ? ` · ${why}` : ''}</small></span><b>${why ? '' : '✅'}</b></div>`; }).join('') || '<p>Rien cette semaine.</p>'}</div>`;
     const s3 = `<div class="sty-k">Régularité</div><div class="sty-h">${st ? `🔥 ${n2(st, 'semaine')} d'affilée` : `${done}/8 semaines à l'objectif`}</div>
-      <div style="background:rgba(255,255,255,.08);border-radius:14px;padding:8px">${histSVG(H)}</div>
+      <div style="background:rgba(255,255,255,.08);border-radius:14px;padding:8px">${histSVG(H, 680, 130, false)}</div>
       <p class="sty-p">${st >= 4 ? 'La régularité est installée : c\'est elle qui fait progresser.' : st ? 'Continue sur cette lancée la semaine prochaine.' : done >= 4 ? 'Plutôt régulière sur 2 mois : vise une série de semaines d\'affilée.' : 'Commence par enchaîner deux semaines à l\'objectif.'}</p>`;
     const s4 = `<div class="sty-k">Semaine prochaine</div><div class="sty-h">${n2(g.perWeek, 'séance')}</div>
       <p class="sty-p">${esc(sportsTxt(g))} · ${g.minMin} min minimum chacune.</p>
@@ -114,6 +114,15 @@ const FreeGoal = (() => {
     }
     save(); render();
   }
-  document.addEventListener('click', e => { if (e.target.closest('[data-freegoal]')) { e.preventDefault(); open(); } });
+  // détail d'une semaine (barre touchée) : sports comptés, et ce qui n'a pas compté
+  function weekDlg(w0){
+    const W = week(w0), g = W.g, cats = Object.entries(W.byCat).sort((a, b) => b[1] - a[1]);
+    openDlg(`<span class="muted small">Semaine du ${fmtShort(w0)} au ${fmtShort(addDays(w0, 6))}</span>
+      <h2 style="margin:6px 0">${W.hit ? '🎯' : W.n ? '💪' : '🪫'} ${W.n}/${g.perWeek} séances</h2>
+      ${cats.length ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin:4px 0 10px">${cats.map(([c, n]) => `<span class="chip" style="padding:4px 10px;border:1px solid var(--line);border-radius:999px;font-size:13px">${CAT[c][1]} ${CAT[c][2].split(' · ')[0]} <b>×${n}</b></span>`).join('')}</div>` : ''}
+      ${W.all.length ? W.all.map(x => row(x, W.why(x))).join('') : '<p class="muted">Aucune séance cette semaine.</p>'}
+      <p class="tiny muted" style="margin:8px 0 0">${fmtHM(W.min/60)} de sport compté · une séance compte si son sport est coché et qu'elle dure au moins ${g.minMin} min.</p>`);
+  }
+  document.addEventListener('click', e => { if (e.target.closest('[data-freegoal]')) { e.preventDefault(); open(); return; } const b = e.target.closest('[data-fgw]'); if (b && !e.target.closest('#story')) { e.preventDefault(); weekDlg(b.dataset.fgw); } });
   return { CATS, week, sessions, count, streak, paneHTML, calCardHTML, slides, storyText, open, apply };
 })();
