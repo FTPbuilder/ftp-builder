@@ -3,7 +3,7 @@
 ## Core Principles
 
 ### I. Entraînement d'abord, gadgets ensuite
-Chaque fonctionnalité doit servir directement l'objectif : réaliser au moins 35 séances structurées et faire progresser la FTP. Une fonctionnalité qui n'aide ni à planifier, ni à exécuter, ni à mesurer une séance est hors périmètre tant que le cœur n'est pas livré.
+Chaque fonctionnalité doit servir directement l'objectif sportif de l'utilisateur dans son sport privilégié : planifier, exécuter ou mesurer une séance (vélo/FTP, course à pied, natation, triathlon). Pour le vélo, le cœur reste de réaliser au moins 35 séances structurées et de faire progresser la FTP. Une fonctionnalité qui n'aide ni à planifier, ni à exécuter, ni à mesurer une séance est hors périmètre tant que le cœur du sport concerné n'est pas livré.
 
 ### II. Science honnête
 Les cibles et estimations reposent sur des méthodes reconnues (FTP = 95 % du meilleur 20 min ou 75 % de la meilleure minute en test rampe, zones de Coggan, TSS/CTL/ATL). L'app affiche l'écart entre objectif et trajectoire réelle sans l'enjoliver, et recalcule les cibles après chaque test. Aucune promesse de résultat.
@@ -20,7 +20,7 @@ Interface en français, pensée pour le téléphone (saisie post-séance en moin
 ## Contraintes techniques
 
 - Hébergement : GitHub Pages (compte personnel), service worker versionné.
-- Données d'entraînement : puissance du home trainer (Tacx Flux 2) et FC de la ceinture, enregistrées par le Garmin Edge 530. Les sorties sans capteur de puissance sont saisies en FC + RPE.
+- Données d'entraînement : puissance du home trainer (Tacx Flux 2) et FC de la ceinture, enregistrées par le Garmin Edge 530. Les sorties sans capteur de puissance sont saisies en FC + RPE. Course à pied et natation : flux des montres GPS (allure, FC, altitude, longueurs) reçus via Intervals.icu, Strava ou fichier, avec saisie manuelle en repli.
 - Formats : import `.fit` (et `.fit.gz`), export de séances structurées en `.fit` (workout) lisible par l'Edge 530, qui pilote le Flux 2 en mode ERG.
 - Validation : la CI GitHub Actions lance `tests/check-syntax.mjs` puis `tests/run-all.mjs` à chaque push ; un test en échec bloque, sauf s'il figure dans `tests/quarantine.txt` (tests périmés à réparer).
 - Erreurs : toute erreur JS est journalisée localement et remontée dans la table Supabase `client_errors` quand l'utilisateur est connecté.
@@ -35,4 +35,4 @@ Interface en français, pensée pour le téléphone (saisie post-séance en moin
 
 Cette constitution prime sur les autres pratiques du projet. Un amendement se fait en modifiant ce fichier, avec incrément de version (MAJEUR : principe retiré ou redéfini ; MINEUR : principe ajouté ; CORRECTIF : clarification). `/speckit-analyze` vérifie la conformité des plans et tâches avant implémentation.
 
-**Version**: 2.0.0 | **Ratified**: 2026-10-19 | **Last Amended**: 2026-11-11
+**Version**: 2.1.0 | **Ratified**: 2026-10-19 | **Last Amended**: 2026-12-06

@@ -59,8 +59,8 @@ await scenario('B3', { local: LOCAL_B, remote: REMOTE(2) }, async ({ pg, posts, 
 
 await scenario('C', { local: { version:1, updatedAt:T0 + 9e6, profile:{ ...profile, name:'Tel' }, plan:[], activities:[act('l1','2026-11-02'), act('l2','2026-11-03'), act('l3','2026-11-04'), act('l4','2026-11-05')], ftpHistory:[], settings:{ theme:'auto', tourSeen:true } }, remote: REMOTE(1) }, async ({ pg, posts, state }) => {
   await settled(pg); const s = await state();
-  assert(s.v === 2 && s.name === 'Tel' && s.n === 4 && s.dlg === null, "C · état d'avant la v2 : migré, pas de question");
-  assert(posts.length === 1 && posts[0].data.version === 2 && posts[0].data.activities.length === 4, 'C · plus récent que le compte : envoyé (règle habituelle)');
+  assert(s.v === 3 && s.name === 'Tel' && s.n === 4 && s.dlg === null, "C · état d'avant la v2 : migré, pas de question");
+  assert(posts.length === 1 && posts[0].data.version === 3 && posts[0].data.activities.length === 4, 'C · plus récent que le compte : envoyé (règle habituelle)');
   assert(s.synced === 'u1' && !s.legacy && /migration v1/.test(s.backup || ''), 'C · relié au compte ; état v1 gardé en copie de secours');
 });
 

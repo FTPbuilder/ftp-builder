@@ -12,7 +12,7 @@ const v1 = { version:1, updatedAt:1794337209616, profile:{ name:'A', ftp:260, da
 const frozen = JSON.stringify(v1), m = migrateState(v1);
 assert(JSON.stringify(v1) === frozen, "l'état d'entrée n'est pas modifié (copie)");
 assert(m.from === 1 && m.to === SCHEMA && m.state.version === SCHEMA, `v1 → v${SCHEMA}`);
-const strip = s => { const c = JSON.parse(JSON.stringify(s)); delete c.version; delete c.syncLegacy; return JSON.stringify(c); };
+const strip = s => { const c = JSON.parse(JSON.stringify(s)); delete c.version; delete c.syncLegacy; delete c.runAdapt; if (c.profile) delete c.profile.sport; return JSON.stringify(c); };
 assert(strip(m.state) === strip(v1), 'aucune donnée saisie perdue ni modifiée');
 assert(m.state.syncLegacy === true, 'état déjà en service : marqué comme relié à son compte (ancienne règle de synchro)');
 const again = migrateState(m.state);
@@ -24,4 +24,12 @@ assert(migrateState({ version:'2', plan:[] }).from === 1 && migrateState({ versi
 assert(migrateState(null) === null && migrateState('x') === null && migrateState([]) === null, 'entrée illisible : null');
 const newer = migrateState({ version: SCHEMA + 1, profile:{ ftp:300 }, futur:{ a:1 } });
 assert(newer.newer === true && newer.state.futur.a === 1 && newer.state.version === SCHEMA + 1, "état d'une app plus récente : signalé, laissé tel quel");
+// v2 → v3 (spec 003) : sport privilégié, niveau course déduit pour un plan course existant, journal des recalages
+const v2 = { version:2, profile:{ ftp:250, sport:'run' }, tri:{ mode:'run', enabled:true, ref:{ m:10000, t:2700 } }, plan:[], activities:[], ftpHistory:[], settings:{} };
+const m3 = migrateState(v2).state;
+assert(m3.profile.sport === 'run' && m3.profile.runLevel === 'conf' && Array.isArray(m3.runAdapt), 'v2 → v3 : sport gardé, niveau déduit (10 km en 45 min → confirmé), runAdapt créé');
+const m3b = migrateState({ version:2, profile:{ ftp:250, sport:'velo' }, tri:{ mode:'run', runThr:330 } }).state;
+assert(m3b.profile.sport === 'bike' && m3b.profile.runLevel === 'inter', 'v2 → v3 : sport inconnu → bike ; allure seuil lente → intermédiaire');
+assert(migrateState({ version:2, profile:{ sport:'tri', runLevel:'expert' } }).state.profile.runLevel === 'expert', 'v2 → v3 : niveau saisi conservé');
+assert(migrateState({ version:2, profile:{ sport:'run', ftp:250 }, plan:[{ id:'p1', date:'2026-12-01', workoutId:'ss_3x12', status:'planned' }] }).state.profile.sport === 'bike', "v2 → v3 : ancien « course à pied » avec un plan vélo → vélo (le plan vélo reste visible)");
 console.log(ok ? 'OK' : 'ÉCHEC'); process.exit(ok ? 0 : 1);

@@ -50,7 +50,7 @@ function toast(msg, act){ const t = document.createElement('div'); t.className =
   document.body.appendChild(t); setTimeout(() => t.remove(), act ? 6000 : 2600); }
 
 /* ============ état ============ */
-function blank(){ return { version:SCHEMA, profile:null, plan:[], activities:[], ftpHistory:[], settings:{ theme:'auto' } }; }
+function blank(){ return { version:SCHEMA, profile:null, plan:[], activities:[], ftpHistory:[], settings:{ theme:'auto' }, runAdapt:[] }; }
 // APP_STALE : les données ont été écrites par une version plus récente de l'app (page restée en cache) → on n'envoie rien au compte
 let APP_STALE = false;
 const BACKUP_KEY = 'ftpb_state_backup', BACKUP_DAYS = 14;

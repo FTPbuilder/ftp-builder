@@ -24,7 +24,7 @@ node tests/run-all.mjs            # inclut les nouveaux tests ci-dessous
 
 1. Créer un compte de test, choisir « Trail / Running », VMA 15, 25 km/semaine, trail 30 km 1 500 m D+ dans 14 semaines. → Questionnaire < 3 min, aucun écran vélo, calendrier avec côtes et sorties longues D+.
 2. Ouvrir une séance de fractionné → allures cibles affichées, « Envoyer sur ma montre » fonctionne (Intervals.icu ou `.fit`).
-3. Importer la fixture `tests/fixtures/run-6x1000-fast.fit` → analyse : verdict « Trop rapide », tableau des fractions, conseil.
+3. Importer la fixture `tests/fixtures/run-6x1000-fast.json` → analyse : verdict « Trop rapide », tableau des fractions, conseil.
 4. Saisir RPE 9 sur deux séances, avancer l'horloge au lundi (`?now=` de test) → bandeau « Semaine recalée », « Annuler » restaure.
 5. Profil › Sport privilégié → Vélo → seules les questions vélo manquantes sont posées, plan vélo généré, historique run conservé.
 

@@ -49,7 +49,7 @@ const Duel = (() => {
   function duel(m, ss = sessions()){
     const t = todayISO(), cur = m === ym(t), dEnd = cur ? +t.slice(8, 10) : lastDay(m), p = shiftM(m, -12);
     const A = stats(ss, m + '-01', `${m}-${pad(Math.min(dEnd, lastDay(m)))}`), B = stats(ss, p + '-01', `${p}-${pad(Math.min(dEnd, lastDay(p)))}`);
-    const rows = ROUNDS.map(([l, k, f, up]) => { const a = A[k], b = B[k], ok = a > 0 && b > 0;
+    const rows = ROUNDS.filter(([, k]) => k !== 'ftp' || bikeOn()).map(([l, k, f, up]) => { const a = A[k], b = B[k], ok = a > 0 && b > 0;
       const win = !ok ? 0 : Math.abs(a - b)/Math.max(a, b) < 0.02 ? 0 : (a > b) === up ? 1 : -1;
       return { l, a: a > 0 ? f(a) : '—', b: b > 0 ? f(b) : '—', win, ok }; }).filter(r => r.ok || r.a !== '—' || r.b !== '—');
     const me = rows.filter(r => r.win > 0).length, him = rows.filter(r => r.win < 0).length;
@@ -97,7 +97,7 @@ const Duel = (() => {
       <div class="row between" style="align-items:center;margin-top:10px;gap:8px">
         <span class="tiny muted">${H ? `Historique ${H.source === 'strava' ? 'Strava' : 'Intervals.icu'} · ${H.acts.length} activités · mis à jour le ${fmtShort(H.at)}` : 'Charge ton historique pour affronter ton toi de l’an dernier.'}</span>
         <button class="btn sm${H ? ' ghost' : ' primary'}" data-duel="load" ${loading ? 'disabled' : ''}>${loading ? 'Chargement…' : H ? 'Mettre à jour' : 'Charger 13 mois'}</button></div>
-      <p class="tiny muted" style="margin:6px 0 0">Hors vélotaf et marche. Vitesse dehors : sorties de 20 km et plus. FTP : dernier test connu à la fin de chaque période.</p></div>`;
+      <p class="tiny muted" style="margin:6px 0 0">Hors vélotaf et marche. Vitesse dehors : sorties de 20 km et plus.${bikeOn() ? ' FTP : dernier test connu à la fin de chaque période.' : ''}</p></div>`;
   }
   async function load(quiet){
     if (loading) return; loading = true; if (!quiet) render();

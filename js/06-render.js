@@ -11,7 +11,7 @@ function render(){
   if (Onboard.active()) { tabs.classList.add('hidden'); Onboard.show(app); return; }
   tabs.classList.remove('hidden');
   tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB));
-  const head = `<header class="top"><div class="brand"><h1><span class="ftp">FTP</span><b>·</b>Builder</h1><small>v${APP_VERSION}</small></div><span class="chip num">FTP <b>${ftp()} W</b> · <b>${(ftp()/S.profile.weightKg).toFixed(2).replace('.', ',')}</b> W/kg</span></header>`;
+  const head = `<header class="top"><div class="brand"><h1><span class="ftp">FTP</span><b>·</b>Builder</h1><small>v${APP_VERSION}</small></div>${headChipHTML()}</header>`;
   app.innerHTML = head + ({ today: todayHTML, cal: calHTML, prog: progHTML, profile: profileHTML })[TAB]();
   if (TAB === 'profile') bindQuestionnaire(false);
   if (TAB === 'profile' && PROFILE_PANE === 'garage') Garage.mount();
@@ -25,6 +25,13 @@ function render(){
   if (home && !_homeShown) { _homeT0 = now; home.classList.add('arrive'); }
   if (home && now - _homeT0 < 2000) homeWave(_homeT0);
   _homeShown = !!home;
+}
+// en-tête : FTP et W/kg pour le vélo ; VDOT et allure seuil pour un coureur ; CSS pour un nageur (spec 003)
+function headChipHTML(){
+  if (bikeOn()) return `<span class="chip num">FTP <b>${ftp()} W</b> · <b>${(ftp()/S.profile.weightKg).toFixed(2).replace('.', ',')}</b> W/kg</span>`;
+  if (runOn()) return `<span class="chip num">VDOT <b>${String(Math.round(runVdot()*10)/10).replace('.', ',')}</b> · seuil <b>${fmtPace(rnPace('t'))}</b> /km</span>`;
+  if (swimOn()) return `<span class="chip num">CSS <b>${fmtPace(tri().css)}</b> /100 m</span>`;
+  return '';
 }
 let _homeShown = false, _homeT0 = -1e9;
 let _pillReady = false;
@@ -969,7 +976,7 @@ function triSetupDlg(){
 const RUN_REF = [[5000, '5 km'], [10000, '10 km'], [21097.5, 'Semi'], [42195, 'Marathon']];
 // faisabilité de l'objectif : gain de VDOT demandé vs semaines dispo (ordre de grandeur : ~1 point par mois d'entraînement bien suivi)
 function runFeas(T, v0 = runVdot(T)){
-  const D = RUN_D[T.dist], n = Math.max(1, diffDays(monday(todayISO()), monday(T.race.date))/7), vg = runGoalVdot(T), m = D.km*1000;
+  const D = RUN_D[T.dist], n = Math.max(1, diffDays(monday(todayISO()), monday(T.race.date))/7), vg = runGoalVdot(T), m = runKm(T)*1000;
   const out = { n, short: n < D.min, v0, vg };
   if (!vg) return { ...out, cls:'', txt:`Sans objectif de temps, les séances spécifiques se font à l'allure prédite (${fmtPace(runPredict(T, v0)/D.km)} /km).` };
   const gain = vg - v0, ok = Math.min(0.2*n, 4), hard = Math.min(0.35*n, 6), real = runPredict(T, v0 + ok);
@@ -1035,11 +1042,11 @@ function runBannerHTML(){
   const next = (S.triPlan || []).filter(x => x.date >= todayISO() && x.sport === 'run' && triStatus(x) === 'planned').length;
   const dl = (a, b) => `<span class="${a <= b ? 'ok' : 'bad'}">${a <= b ? '−' : '+'}${fmtHMS(Math.abs(a - b))}</span>`;
   const eq = vd => RUN_REF.map(([m]) => vdotTime(vd, m));
-  return `<div class="card tri-banner"><div class="row between"><h2 style="margin:0">🏃 ${esc(T.race.name || D.l)}</h2><span class="num" style="font-size:22px;font-weight:700">J-${d}</span></div>
+  return `<div class="card tri-banner"><div class="row between"><h2 style="margin:0">🏃 ${esc(T.race.name || runLabel(T))}</h2><span class="num" style="font-size:22px;font-weight:700">J-${d}</span></div>
     <p class="tiny muted" style="margin:4px 0 0">${fmtDate(T.race.date)} · ${esc(T_raceLine())} · ${next} séances de course à venir</p>
     <table class="tgoal"><thead><tr><th></th><th>Objectif</th><th>Prédiction</th></tr></thead><tbody>
-      <tr><th>${D.l}</th>${T.goal ? `<td class="num">${fmtHMS(T.goal)}</td>` : '<td class="num muted">—</td>'}<td class="num">${fmtHMS(pr)} ${T.goal ? dl(pr, T.goal) : ''}</td></tr>
-      <tr><th>Allure</th>${T.goal ? `<td class="num">${fmtPace(T.goal/D.km)}</td>` : '<td class="num muted">—</td>'}<td class="num">${fmtPace(pr/D.km)}</td></tr>
+      <tr><th>${runLabel(T)}</th>${T.goal ? `<td class="num">${fmtHMS(T.goal)}</td>` : '<td class="num muted">—</td>'}<td class="num">${fmtHMS(pr)} ${T.goal ? dl(pr, T.goal) : ''}</td></tr>
+      <tr><th>Allure</th>${T.goal ? `<td class="num">${fmtPace(T.goal/runKm(T))}</td>` : '<td class="num muted">—</td>'}<td class="num">${fmtPace(pr/runKm(T))}</td></tr>
       <tr><th>VDOT</th>${F.vg ? `<td class="num">${F.vg.toFixed(1).replace('.', ',')}</td>` : '<td class="num muted">—</td>'}<td class="num">${v0.toFixed(1).replace('.', ',')}</td></tr></tbody></table>
     <div class="note ${F.cls}" style="margin-top:8px">${F.txt}</div>
     <details class="tbench"><summary>Allures et repères par distance</summary>
@@ -1053,6 +1060,7 @@ function applyTri(T){
   S.tri = T;
   if (T.mode === 'run') { // course à pied : le plan vélo garde ses dates, seules les séances à venir suivent les jours cochés
     regenerateFuture(); S.triPlan = [...(S.triPlan || []).filter(x => x.date < t), ...generateRun(T, t)]; save(); return; }
+  if (T.mode === 'swim') { S.triPlan = [...(S.triPlan || []).filter(x => x.date < t), ...generateSwim(T, t)]; save(); return; } // natation seule : pas de plan vélo
   // le vélo suit la course : fin du plan = jour de course, semaine de course = dernière semaine
   p.endDate = T.race.date; p.goalDate = T.race.date;
   const wk = [5, 6].find(d => p.days[d]?.avail); if (wk != null) p.days[wk].max = Math.max(p.days[wk].max || 0, T.longRide || 180);
@@ -1070,7 +1078,7 @@ function triRowHTML(x){
     <div class="m"><b>${TRI_IC[x.sport]} ${esc(W.name)}</b><span class="tiny muted">${meta}</span></div>
     <div class="st">${stt === 'done' ? '✅' : stt === 'skipped' ? '⏭️' : stt === 'missed' ? '😞' : x.sport === 'race' ? '🏁' : ''}</div></div>`;
 }
-const T_raceLine = () => { const r = tri().race; if (runOn()) return `${RUN_D[tri().dist].l}${r.runDp ? ` · ${r.runDp} m D+` : ''}${tri().goal ? ` · objectif ${fmtHMS(tri().goal)}` : ''}`; return `${r.swim} m · ${r.bike} km (${r.bikeDp} m D+) · ${r.run} km (${r.runDp} m D+)`; };
+const T_raceLine = () => { const r = tri().race; if (swimOn()) return `${(r.swim/1000).toString().replace('.', ',')} km en eau libre`; if (runOn()) return `${runLabel()}${r.runDp ? ` · ${r.runDp} m D+` : ''}${tri().goal ? ` · objectif ${fmtHMS(tri().goal)}` : ''}`; return `${r.swim} m · ${r.bike} km (${r.bikeDp} m D+) · ${r.run} km (${r.runDp} m D+)`; };
 /* ----- Course A : objectifs et prédiction par discipline ----- */
 // vélo : modèle physique (puissance = gravité + roulement + aéro), parcours découpé en montées à 5 %, descentes et plat
 function bikeSpeed(P, grade, m, cda = 0.32, crr = 0.005, rho = 1.15, eta = 0.975){
@@ -1388,6 +1396,7 @@ function phases(){
 }
 const weekRole = w => w.kind === 'recovery' ? (w.test ? 'Semaine allégée + retest FTP' : 'Semaine allégée : la progression se fait pendant la récup') : w.kind === 'holiday' ? 'Semaine des fêtes : maintien' : w.kind === 'load' ? `Semaine de charge ${(w.pos ?? 0) + 1}/3` : '';
 function phaseHTML(compact){
+  if (!bikeOn()) return ''; // phases du plan vélo
   const P = phases(); if (!P) return '';
   const { weeks, segs, cur, seg } = P, n = weeks.length, I = PHASE_INFO[cur.ph];
   const iw = seg.weeks.indexOf(cur) + 1, nxt = segs[segs.indexOf(seg) + 1];
@@ -1525,6 +1534,10 @@ document.addEventListener('keydown', e => { if (!STORY) return; if (e.key === 'E
 /* ===== /PHASES + BILAN ===== */
 function triBannerHTML(){
   if (runOn()) return runBannerHTML();
+  if (swimOn()) { const T = tri(), next = (S.triPlan || []).filter(x => x.date >= todayISO() && x.sport === 'swim' && triStatus(x) === 'planned').length; // natation seule (spec 003)
+    return `<div class="card tri-banner"><div class="row between"><h2 style="margin:0">🏊 ${esc(T.noRace ? 'Natation' : T.race.name)}</h2>${T.noRace ? '' : `<span class="num" style="font-size:22px;font-weight:700">J-${diffDays(todayISO(), T.race.date)}</span>`}</div>
+      <p class="tiny muted" style="margin:4px 0 0">${T.noRace ? '12 semaines de CSS et de technique' : `${fmtDate(T.race.date)} · ${(T.race.swim/1000).toString().replace('.', ',')} km en eau libre`} · CSS ${fmtPace(T.css)} /100 m · ${next} séances à venir</p>
+      <p class="tiny muted" style="margin:6px 0 0">Bientôt : séances spécifiques eau libre (orientation, départ groupé, sorties en lac).</p></div>`; }
   if (triOn()) { const T = tri(), d = diffDays(todayISO(), T.race.date), next = (S.triPlan || []).filter(x => x.date >= todayISO() && triStatus(x) === 'planned');
     return `<div class="card tri-banner"><div class="row between"><h2 style="margin:0">🏁 ${esc(T.race.name)}</h2><span class="num" style="font-size:22px;font-weight:700">J-${d}</span></div>
       <p class="tiny muted" style="margin:4px 0 0">${fmtDate(T.race.date)} · ${esc(T_raceLine())} · ${next.length} séances nat / course à venir</p>
@@ -1587,6 +1600,12 @@ function progHTML(){
   const f0 =S.ftpHistory[0]?.ftp || ftp();
   const proj = projection();
   let h = '';
+  if (!bikeOn()) { // coureur ou nageur (spec 003) : ni courbe FTP, ni niveaux, ni records de puissance
+    h += Duel.html();
+    h += `<div class="card"><h2>Historique</h2>${acts.length ? acts.slice().reverse().map(actRow).join('') : '<p class="muted">Aucune séance enregistrée.</p>'}</div>`;
+    h += Health.otherSportsHTML();
+    return h;
+  }
   // courbe FTP
   const x0 = parseD(p.startDate).getTime(), x1 = parseD(p.endDate).getTime();
   const tests = S.ftpHistory.map(h => [parseD(h.date).getTime(), h.ftp, String(h.ftp)]);
@@ -1651,7 +1670,9 @@ function defaultProfile(){
 }
 function qHTML(p, onboarding){
   const T0 = triOn() ? tri() : null, tsw = T0 ? T0.swimDays.slice(0, T0.swimPerWeek) : [], trn = T0 ? T0.runDays.slice(0, T0.runPerWeek) : [];
-  const dayCells = [0,1,2,3,4,5,6].map(d => `<div class="day ${p.days[d].avail?'on':''}" data-day="${d}"><button type="button">${DOW[d]}</button><input type="number" min="30" max="300" step="15" value="${p.days[d].max}" ${p.days[d].avail?'':'disabled'} aria-label="Durée max vélo ${DOW[d]}"><div class="tiny muted">min 🚴</div>${T0 ? `<div class="dsp">${T0.mode === 'run' ? '' : `<span class="sp ${tsw.includes(d)?'on':''}" data-sp="swim" data-v="${d}" role="button" aria-pressed="${tsw.includes(d)}" aria-label="Nat ${DOW[d]}">🏊</span>`}<span class="sp ${trn.includes(d)?'on':''}" data-sp="run" data-v="${d}" role="button" aria-pressed="${trn.includes(d)}" aria-label="Course ${DOW[d]}">🏃</span></div>` : ''}</div>`).join('');
+  const nb = !onboarding && !bikeOn(), nsp = swimOn() ? 'swim' : 'run', nDays = nsp === 'swim' ? tsw : trn; // coureur ou nageur (spec 003) : pas de vélo
+  const dayCellsNb = [0,1,2,3,4,5,6].map(d => `<div class="day ${nDays.includes(d)?'on':''}"><button type="button" class="sp ${nDays.includes(d)?'on':''}" data-sp="${nsp}" data-v="${d}" aria-pressed="${nDays.includes(d)}">${DOW[d]}</button><div class="tiny muted">${nsp === 'swim' ? '🏊' : '🏃'}</div></div>`).join('');
+  const dayCells = nb ? dayCellsNb : [0,1,2,3,4,5,6].map(d => `<div class="day ${p.days[d].avail?'on':''}" data-day="${d}"><button type="button">${DOW[d]}</button><input type="number" min="30" max="300" step="15" value="${p.days[d].max}" ${p.days[d].avail?'':'disabled'} aria-label="Durée max vélo ${DOW[d]}"><div class="tiny muted">min 🚴</div>${T0 ? `<div class="dsp">${T0.mode === 'run' ? '' : `<span class="sp ${tsw.includes(d)?'on':''}" data-sp="swim" data-v="${d}" role="button" aria-pressed="${tsw.includes(d)}" aria-label="Nat ${DOW[d]}">🏊</span>`}<span class="sp ${trn.includes(d)?'on':''}" data-sp="run" data-v="${d}" role="button" aria-pressed="${trn.includes(d)}" aria-label="Course ${DOW[d]}">🏃</span></div>` : ''}</div>`).join('');
   return `<form id="qform" autocomplete="off">
   <div class="card"><div class="row between"><h2>Toi</h2><button type="button" class="btn sm" id="prefill">Pré-remplir depuis un .fit Garmin</button></div>
     <div class="grid2">
@@ -1666,12 +1687,18 @@ function qHTML(p, onboarding){
   </div>
   ${onboarding ? '' : (() => { const e = p.equip || {}, o = (n, opts, v) => `<select name="${n}">${opts.map(([x, l]) => `<option value="${x}" ${String(v ?? '') === String(x) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
     return `<div class="card"><h2>Mon sport et mon équipement</h2><div class="grid2">
-      <div><label class="f">Sport de prédilection</label>${o('sport', [['bike', 'Vélo'], ['tri', 'Triathlon'], ['run', 'Course à pied']], p.sport || 'bike')}</div>
-      <div><label class="f">Home trainer</label>${o('eq_trainer', [['smart', 'Connecté (ERG)'], ['classic', 'Classique'], ['none', 'Aucun']], e.trainer || 'smart')}</div>
-      <div><label class="f">Capteur de puissance</label>${o('eq_pm', [['1', 'Oui'], ['0', 'Non']], e.pm ? 1 : 0)}</div>
+      <div><label class="f">Sport privilégié</label><select name="sport_sw" data-sport-switch>${[['bike', 'Vélo'], ['tri', 'Triathlon'], ['run', 'Trail / Running'], ['swim', 'Natation eau libre']].map(([x, l]) => `<option value="${x}" ${userSport() === x ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${nb ? '' : `<div><label class="f">Home trainer</label>${o('eq_trainer', [['smart', 'Connecté (ERG)'], ['classic', 'Classique'], ['none', 'Aucun']], e.trainer || 'smart')}</div>
+      <div><label class="f">Capteur de puissance</label>${o('eq_pm', [['1', 'Oui'], ['0', 'Non']], e.pm ? 1 : 0)}</div>`}
       <div><label class="f">Ceinture cardio</label>${o('eq_hr', [['1', 'Oui'], ['0', 'Non']], e.hr === false ? 0 : 1)}</div>
       <div style="grid-column:1/-1"><label class="f">Compteur ou montre</label>${o('eq_device', [['', '—'], ['edge', 'Compteur Garmin Edge'], ['garmin', 'Montre Garmin'], ['wahoo', 'Wahoo'], ['coros', 'Coros'], ['polar', 'Polar'], ['suunto', 'Suunto'], ['apple', 'Apple Watch'], ['other', 'Autre'], ['none', 'Aucun']], e.device || '')}</div></div></div>`; })()}
-  <div class="card"><h2>Ton objectif</h2>
+  ${nb ? (userSport() === 'run' ? `<div class="card"><h2>Mon niveau en course à pied</h2><div class="grid2">
+      <div><label class="f">Niveau</label><select name="runLevel">${[['deb', 'Débutant'], ['inter', 'Intermédiaire'], ['conf', 'Confirmé'], ['expert', 'Expert']].map(([x, l]) => `<option value="${x}" ${p.runLevel === x ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label class="f">Volume actuel (km / semaine)</label><input type="number" name="runVolumeKm" min="0" max="250" value="${p.runVolumeKm ?? ''}"></div></div></div>`
+    : `<div class="card"><h2>Ma natation</h2><div class="grid2">
+      <div><label class="f">Séances en bassin / semaine</label><input type="number" name="poolPerWeek" min="1" max="6" value="${p.swimAccess?.poolPerWeek ?? 2}"></div>
+      <div><label class="f">Sorties en eau libre / semaine</label><input type="number" name="openPerWeek" min="0" max="4" value="${p.swimAccess?.openPerWeek ?? 0}"></div>
+      <div><label class="f">Combinaison</label><select name="wetsuit"><option value="1" ${p.swimAccess?.wetsuit ? 'selected' : ''}>Oui</option><option value="0" ${p.swimAccess?.wetsuit ? '' : 'selected'}>Non</option></select></div></div></div>`) : `<div class="card"><h2>Ton objectif</h2>
     <div class="grid2">
       <div><label class="f">FTP actuelle (W)</label><input type="number" name="ftp" min="80" max="600" value="${p.ftp}" required placeholder="ex. 255"></div>
       <div><label class="f">FTP visée (W)</label><input type="number" name="goalFtp" min="80" max="600" value="${p.goalFtp}" required></div>
@@ -1681,11 +1708,11 @@ function qHTML(p, onboarding){
       <div><label class="f">Séances minimum</label><input type="number" name="minSessions" min="5" max="200" value="${p.minSessions}" required></div>
     </div>
     <div id="goalCheck" class="small" style="margin-top:10px"></div>
-  </div>
+  </div>`}
   <div class="card"><h2>Ma semaine</h2>
-    <p class="muted small" style="margin-top:0">${runOn() ? 'Vélo : touche un jour pour l\'activer, puis règle sa durée max. Course à pied : touche 🏃 sous le jour.' : triOn() ? 'Vélo : touche un jour pour l\'activer, puis règle sa durée max. Nat et course : touche 🏊 ou 🏃 sous le jour.' : 'Touche un jour pour l\'activer ou le retirer, puis ajuste sa durée max en minutes.'}</p>
+    <p class="muted small" style="margin-top:0">${nb ? `Touche les jours où tu peux ${nsp === 'swim' ? 'nager' : 'courir'}.` : runOn() ? 'Vélo : touche un jour pour l\'activer, puis règle sa durée max. Course à pied : touche 🏃 sous le jour.' : triOn() ? 'Vélo : touche un jour pour l\'activer, puis règle sa durée max. Nat et course : touche 🏊 ou 🏃 sous le jour.' : 'Touche un jour pour l\'activer ou le retirer, puis ajuste sa durée max en minutes.'}</p>
     <div class="days">${dayCells}</div>
-    <div class="grid2" style="margin-top:6px">
+    ${nb ? '' : `<div class="grid2" style="margin-top:6px">
       <div><label class="f">Séances clés / semaine (home trainer)</label><div class="seg" data-seg="keyPerWeek">${[1,2,3].map(n=>`<button type="button" class="${p.keyPerWeek===n?'on':''}" data-v="${n}">${n}</button>`).join('')}</div></div>
       <div><label class="f">Séances optionnelles / semaine (endurance)</label><div class="seg" data-seg="optionalPerWeek">${[0,1,2].map(n=>`<button type="button" class="${p.optionalPerWeek===n?'on':''}" data-v="${n}">${n}</button>`).join('')}</div></div>
       <div><label class="f">Test FTP</label><select name="testProtocol"><option value="20min" ${p.testProtocol==='20min'?'selected':''}>20 min (recommandé)</option><option value="ramp" ${p.testProtocol==='ramp'?'selected':''}>Rampe</option></select></div>
@@ -1693,7 +1720,7 @@ function qHTML(p, onboarding){
       <div><label class="f">Fitness actuelle (CTL estimée)</label><select name="ctl0">${[[20,'Reprise (20)'],[40,'Régulier (40)'],[60,'Bien entraîné (60)'],[80,'Très chargé (80)']].map(([v,l])=>`<option value="${v}" ${+p.ctl0===v?'selected':''}>${l}</option>`).join('')}</select></div>
     </div>
     <p class="tiny muted" style="margin:8px 0 0">Échauffement préféré : si une séance prévoit moins, son premier palier d'échauffement est rallongé (activations non comptées). Les séances qui en prévoient déjà plus ne changent pas.</p>
-    <label class="row small" style="margin-top:12px;gap:8px"><input type="checkbox" name="otherSports" ${p.otherSports?'checked':''}> Je pratique aussi d'autres sports (course, natation…)</label>
+    <label class="row small" style="margin-top:12px;gap:8px"><input type="checkbox" name="otherSports" ${p.otherSports?'checked':''}> Je pratique aussi d'autres sports (course, natation…)</label>`}
     <label class="row small" style="margin-top:6px;gap:8px"><input type="checkbox" name="holidays" ${p.holidays?'checked':''}> Alléger les semaines des fêtes de fin d'année</label>
   </div>
   <div class="row" style="margin-bottom:16px"><button class="btn primary" type="submit">${onboarding ? 'Générer mon plan' : 'Enregistrer et régénérer les séances à venir'}</button>${onboarding?'':'<button class="btn" type="button" id="saveOnly">Enregistrer sans régénérer</button>'}</div>
@@ -1702,12 +1729,14 @@ function qHTML(p, onboarding){
 let _draft = null;
 function readForm(base){
   const f = $('#qform'); const fd = new FormData(f); const p = structuredClone(base);
-  for (const k of ['name','sex','goalDate','endDate','startDate','testProtocol']) p[k] = fd.get(k);
-  for (const k of ['weightKg','heightCm','ftp','hrMax','goalFtp','minSessions','ctl0','warmupMin']) p[k] = fd.get(k) === '' ? '' : +fd.get(k);
+  for (const k of ['name','sex','goalDate','endDate','startDate','testProtocol']) if (fd.has(k)) p[k] = fd.get(k);
+  for (const k of ['weightKg','heightCm','ftp','hrMax','goalFtp','minSessions','ctl0','warmupMin','runVolumeKm']) if (fd.has(k)) p[k] = fd.get(k) === '' ? '' : +fd.get(k);
+  if (fd.has('runLevel')) p.runLevel = fd.get('runLevel');
+  if (fd.has('poolPerWeek')) p.swimAccess = { poolPerWeek: +fd.get('poolPerWeek') || 1, openPerWeek: +fd.get('openPerWeek') || 0, wetsuit: fd.get('wetsuit') === '1' };
   if (fd.get('birthDate')) { p.birthDate = fd.get('birthDate'); p.age = ageFrom(p.birthDate); }
-  if (fd.has('sport')) { p.sport = fd.get('sport'); p.equip = { trainer: fd.get('eq_trainer'), pm: fd.get('eq_pm') === '1', hr: fd.get('eq_hr') === '1', device: fd.get('eq_device') }; }
-  p.otherSports = !!fd.get('otherSports'); p.holidays = !!fd.get('holidays');
-  f.querySelectorAll('.day').forEach(el => { const d = +el.dataset.day; p.days[d].max = +el.querySelector('input').value || 60; });
+  if (fd.has('eq_hr')) p.equip = { ...(p.equip || {}), ...(fd.has('eq_trainer') ? { trainer: fd.get('eq_trainer'), pm: fd.get('eq_pm') === '1' } : {}), hr: fd.get('eq_hr') === '1', device: fd.get('eq_device') }; // le sport change via SportSwitch
+  if (fd.has('holidays')) { p.otherSports = !!fd.get('otherSports'); p.holidays = !!fd.get('holidays'); }
+  f.querySelectorAll('.day[data-day]').forEach(el => { const d = +el.dataset.day; p.days[d].max = +el.querySelector('input').value || 60; });
   return p;
 }
 function goalCheckText(p){
@@ -1727,9 +1756,10 @@ function goalCheckText(p){
 function bindQuestionnaire(onboarding){
   const f = $('#qform'); if (!f) return;
   let base = onboarding ? _draft : structuredClone(S.profile);
-  const refresh = () => { base = readForm(base); if (onboarding) _draft = base; $('#goalCheck').innerHTML = goalCheckText(base); };
+  const refresh = () => { base = readForm(base); if (onboarding) _draft = base; const g = $('#goalCheck'); if (g) g.innerHTML = goalCheckText(base); };
+  f.querySelector('[data-sport-switch]')?.addEventListener('change', e => { const v = e.target.value; e.target.value = userSport(); SportSwitch.open(v); });
   f.addEventListener('input', refresh);
-  f.querySelectorAll('.day').forEach(el => el.addEventListener('click', e => {
+  f.querySelectorAll('.day[data-day]').forEach(el => el.addEventListener('click', e => {
     const inp = el.querySelector('input');
     if (e.target === inp && !inp.disabled) return; // saisie des minutes
     e.preventDefault();
@@ -1738,7 +1768,7 @@ function bindQuestionnaire(onboarding){
   }));
   const triDays = triOn() ? { swim: tri().swimDays.slice(0, tri().swimPerWeek), run: tri().runDays.slice(0, tri().runPerWeek) } : null;
   f.querySelectorAll('[data-sp]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); const k = b.dataset.sp, v = +b.dataset.v, on = !triDays[k].includes(v);
-    triDays[k] = on ? [...triDays[k], v].sort((a, c) => a - c) : triDays[k].filter(x => x !== v); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }));
+    triDays[k] = on ? [...triDays[k], v].sort((a, c) => a - c) : triDays[k].filter(x => x !== v); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.closest('.day')?.classList.toggle('on', on); }));
   f.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.onclick = () => { base[seg.dataset.seg] = +b.dataset.v; seg.querySelectorAll('button').forEach(x=>x.classList.toggle('on', x===b)); refresh(); }));
   $('#prefill').onclick = () => pickFile(async file => {
     try {
@@ -1755,26 +1785,28 @@ function bindQuestionnaire(onboarding){
   f.addEventListener('submit', e => {
     e.preventDefault(); refresh();
     const p = base;
-    if (![0,1,2,3,4,5,6].some(d=>p.days[d].avail)) return toast('Choisis au moins un jour disponible');
-    if (p.goalDate > p.endDate) return toast('La date du test final doit précéder la fin du programme');
+    if (bikeOn() && ![0,1,2,3,4,5,6].some(d=>p.days[d].avail)) return toast('Choisis au moins un jour disponible');
+    if (bikeOn() && p.goalDate > p.endDate) return toast('La date du test final doit précéder la fin du programme');
     if (onboarding) {
       S.profile = p; S.ftpHistory = [{ date: p.startDate < todayISO() ? p.startDate : todayISO(), ftp: p.ftp, source:'initial' }];
       S.plan = generatePlan(p); save(); TAB = 'today'; render(); toast(`Plan généré : ${S.plan.length} séances`);
     } else {
       p.ftp = S.profile.ftp; // la FTP ne change que via un test ou l'édition explicite
-      const newF = +f.elements.ftp.value; if (newF && newF !== S.profile.ftp) { p.ftp = newF; S.ftpHistory.push({ date: todayISO(), ftp: newF, source:'manual' }); }
+      const newF = +(f.elements.ftp?.value || 0); if (newF && newF !== S.profile.ftp) { p.ftp = newF; S.ftpHistory.push({ date: todayISO(), ftp: newF, source:'manual' }); }
       S.profile = p;
+      if (swimOn()) { if (!triDays.swim.length) return toast('Choisis au moins un jour'); applyTri({ ...tri(), swimDays: triDays.swim, swimPerWeek: Math.min(triDays.swim.length, (p.swimAccess?.poolPerWeek || 2) + (p.swimAccess?.openPerWeek || 0)) }); render(); toast('Ma semaine enregistrée : séances de natation à venir régénérées'); return; }
       if (runOn() && triDays.run.length >= 2) { applyTri({ ...tri(), runDays: triDays.run, runPerWeek: triDays.run.length }); render(); toast('Ma semaine enregistrée : vélo et course à venir régénérés'); return; }
       if (triDays && triDays.swim.length && triDays.run.length) { applyTri({ ...tri(), swimDays: triDays.swim, runDays: triDays.run, swimPerWeek: Math.min(3, triDays.swim.length), runPerWeek: Math.min(3, triDays.run.length) }); render(); toast('Ma semaine enregistrée : vélo, nat et course à venir régénérés'); return; }
       regenerateFuture(); save(); render(); toast('Profil enregistré, séances à venir régénérées');
     }
   });
-  const so = $('#saveOnly'); if (so) so.onclick = () => { refresh(); const newF = +f.elements.ftp.value; if (newF && newF !== S.profile.ftp) S.ftpHistory.push({ date: todayISO(), ftp: newF, source:'manual' }); base.ftp = newF || S.profile.ftp; S.profile = base; save(); render(); toast('Profil enregistré'); };
+  const so = $('#saveOnly'); if (so) so.onclick = () => { refresh(); const newF = +(f.elements.ftp?.value || 0); if (newF && newF !== S.profile.ftp) S.ftpHistory.push({ date: todayISO(), ftp: newF, source:'manual' }); base.ftp = newF || S.profile.ftp; S.profile = base; save(); render(); toast('Profil enregistré'); };
   const ij = $('#importJsonOnb'); if (ij) ij.onclick = importJSON;
   refresh();
 }
 function regenerateFuture(){
   const t = todayISO(); const p = S.profile;
+  if (!bikeOn()) { S.plan = S.plan.filter(s => s.date < t || s.status !== 'planned'); return; } // coureur ou nageur : pas de plan vélo
   const keep = S.plan.filter(s => s.date < t || s.status !== 'planned');
   const fresh = generatePlan(p, t).filter(s => !keep.some(k => k.date === s.date));
   S.plan = [...keep, ...fresh].sort((a,b)=>a.date.localeCompare(b.date));
@@ -1804,12 +1836,12 @@ function profileHTML(){
     <div class="row"><button class="btn" id="expJson">Exporter mes données (JSON)</button><button class="btn" id="impJson">Importer</button>
     <select id="themeSel" style="width:auto"><option value="auto">Thème auto</option><option value="dark">Sombre</option><option value="light">Clair</option></select></div>
     <div class="row between" style="margin-top:8px"><button class="btn danger sm" id="reset">Tout effacer</button><a class="small" href="confidentialite.html">Politique de confidentialité</a></div></div>
-    <div class="card"><h2>Envoyer une séance sur l'Edge 530</h2><ol class="small muted" style="padding-left:18px;margin:0">
+    ${bikeOn() ? `<div class="card"><h2>Envoyer une séance sur l'Edge 530</h2><ol class="small muted" style="padding-left:18px;margin:0">
       <li>Dans une séance, touche « Envoyer sur l'Edge (.fit) ».</li>
       <li>Branche l'Edge à l'ordinateur en USB et copie le fichier dans <b>Garmin/NewFiles</b>.</li>
       <li>Débranche : la séance apparaît dans <b>Entraînement › Entraînements</b>. Connecte le Flux 2 comme home trainer : l'Edge règle la résistance (ERG) à chaque palier.</li>
       <li>Les paliers « À FOND » des tests n'ont pas de cible : passe le Flux 2 en mode résistance/pente pour l'effort.</li></ol></div>
-    <div class="card"><h2>Bibliothèque de séances</h2>${Object.entries(WORKOUTS).map(([id,W])=>`<div class="hist"><div style="flex:1"><b>${esc(W.name)}</b><div class="tiny muted">${fmtDur(wDur(id))} · TSS ${wTSS(id)}${WLVL[id] != null ? ` · niveau ${Levels.fmt(WLVL[id])}` : ''}</div></div><button class="btn sm" data-lib="${id}">Voir</button></div>`).join('')}</div>`;
+    <div class="card"><h2>Bibliothèque de séances</h2>${Object.entries(WORKOUTS).map(([id,W])=>`<div class="hist"><div style="flex:1"><b>${esc(W.name)}</b><div class="tiny muted">${fmtDur(wDur(id))} · TSS ${wTSS(id)}${WLVL[id] != null ? ` · niveau ${Levels.fmt(WLVL[id])}` : ''}</div></div><button class="btn sm" data-lib="${id}">Voir</button></div>`).join('')}</div>` : ''}`;
 }
 function exportJSON(){ download(`ftp-builder-${todayISO()}.json`, new TextEncoder().encode(JSON.stringify(S, null, 1)), 'application/json'); }
 function importJSON(){

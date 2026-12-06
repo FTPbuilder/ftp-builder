@@ -156,6 +156,9 @@ const TRI_DEF = () => ({ enabled:false, race:{ name:'AlpsMan Half', date:'2027-0
   swimPerWeek:2, runPerWeek:3, doubles:true, swimDays:[1, 4], runDays:[0, 2, 6], css:105, runThr:270, pool:25, longRide:180 });
 const tri = () => S.tri || null;
 const triOn = () => !!(S.tri && S.tri.enabled);
+// sport privilégié (spec 003) : un coureur ou un nageur n'a pas de plan vélo (S.plan vide, écrans FTP masqués)
+const userSport = () => ['bike', 'tri', 'run', 'swim'].includes(S.profile?.sport) ? S.profile.sport : 'bike';
+const bikeOn = () => !S.profile || ['bike', 'tri'].includes(userSport());
 // allures : nat en s/100 m (par rapport à la CSS), course en s/km (par rapport à l'allure seuil)
 const SW_Z = { z1:{ l:'souple', k:15, pct:87 }, z2:{ l:'aérobie', k:7, pct:94 }, css:{ l:'CSS', k:0, pct:100 }, race:{ l:'allure course', k:4, pct:97 }, fast:{ l:'rapide', k:-5, pct:104 }, max:{ l:'à fond', k:-10, pct:110 }, drill:{ l:'éducatifs', k:20, pct:82 } };
 const RN_Z = { e:{ l:'footing', f:1.28, pct:78 }, m:{ l:'allure 70.3', f:1.10, pct:91 }, t:{ l:'seuil', f:1.0, pct:100 }, i:{ l:'VO2max', f:0.93, pct:107 }, r:{ l:'lignes droites', f:0.88, pct:113 }, hill:{ l:'côte · effort seuil', f:null, pct:null }, rec:{ l:'récup trot', f:1.4, pct:71 } };
@@ -221,7 +224,7 @@ const RACE_W = r => ({ name:`🏁 ${r.name}`, goal:`${(r.swim/1000).toString().r
 function triWorkout(x){
   const T = tri(); if (!T) return null;
   if (T.mode === 'run') return runWorkout(x, T);
-  if (x.sport === 'race') return RACE_W(T.race);
+  if (x.sport === 'race') return T.mode === 'swim' ? SWIM_RACE_W(T.race) : RACE_W(T.race);
   if (x.sport === 'swim') return SWIM[x.wid](x.ph, x.v || 0, x.f || 1);
   if (x.wid === 'long') return RUN.long(x.ph, x.min, x.dp || 0);
   if (x.wid === 'brick') return RUN.brick(x.min);
@@ -291,6 +294,30 @@ function generateTri(p, T, keepFrom){
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
+/* ============ NATATION (mode « swim » : sport privilégié Natation eau libre, spec 003) ============ */
+// V1 : les séances nat du plan tri (CSS), sans vélo ni course ; le coach natation adaptatif (bassin / eau libre) arrive en V2.
+const SWIM_DEF = () => ({ mode:'swim', enabled:false, race:{ name:'', date:'', swim:1500, bike:0, bikeDp:0, run:0, runDp:0 }, swimPerWeek:2, swimDays:[1, 4],
+  runPerWeek:0, runDays:[], doubles:false, css:105, runThr:270, pool:25, open:0, wetsuit:false });
+const swimDefaultDate = (from = todayISO()) => addDays(monday(addDays(from, 1)), 11*7 + 6); // sans course : 12 semaines d'entretien
+function generateSwim(T, keepFrom){
+  const t0 = keepFrom || todayISO(), w0 = monday(addDays(T.start || t0, 1)), race = T.race.date || swimDefaultDate(t0), hasRace = !!T.race.date && !T.noRace;
+  const n = Math.max(1, diffDays(w0, monday(race))/7 + 1), out = [], sd = [...new Set(T.swimDays)].sort((a, b) => a - b).slice(0, T.swimPerWeek || 2);
+  const abs = d => (S.profile?.absences || []).some(a => d >= a.from && d <= a.to);
+  const load = []; for (let i = 0; i < n - (hasRace ? 2 : 0); i++) if (!((i + 1) % 4 === 0 && i >= 2)) load.push(i);
+  for (let i = 0; i < n; i++) {
+    const ws = addDays(w0, i*7), li = load.indexOf(i), f0 = load.length > 1 ? Math.max(0, li)/(load.length - 1) : 1;
+    const ph = hasRace && i === n - 1 ? 'race' : hasRace && i === n - 2 ? 'taper' : li < 0 ? 'recov' : ['base', 'build', 'build2', 'spec'][Math.min(3, Math.floor(f0*4))];
+    const block = { base:'Base · Technique', build:'CSS', build2:'CSS + vitesse', spec:'Spécifique eau libre', recov:'Semaine allégée', taper:'Affûtage', race:'Semaine de course' }[ph];
+    const f = ph === 'recov' ? 0.7 : ph === 'taper' || ph === 'race' ? 0.6 : 0.9 + 0.3*f0;
+    sd.forEach((d, j) => { const date = addDays(ws, d); if (date < t0 || date > race || abs(date) || (ph === 'race' && date >= race)) return;
+      out.push({ id: uid(), date, week: i, block, status:'planned', sport:'swim', wid: j === 0 || ph === 'race' ? 'qual' : 'tech', ph: ph === 'race' ? 'taper' : ph, v: i, f: Math.round(f*100)/100, kind: j < 2 ? 'key' : 'optional' }); });
+    if (ph === 'race' && race >= t0) out.push({ id: uid(), date: race, week: i, block:'Course', status:'planned', sport:'race', kind:'race' });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+const SWIM_RACE_W = r => ({ name:`🏁 ${r.name || 'Eau libre'}`, goal:`${(r.swim/1000).toString().replace('.', ',')} km en eau libre. Pars dans les pieds d'un nageur un peu plus rapide, vise une bouée toutes les 6 coups de bras, accélère au dernier virage.`, steps:[] });
+/* ===== /NATATION ===== */
+
 // séance faite ? on cherche une activité du même sport ce jour-là (Apple Santé / Intervals)
 function triDone(x){
   if (x.sport === 'race') return null;
@@ -302,37 +329,52 @@ function triStatus(x){ if (x.swap) return 'swapped'; if (x.status === 'skipped')
 // Même rails que le plan tri (S.tri / S.triPlan : calendrier, accueil, Intervals.icu), avec S.tri.mode = 'run' :
 // pas de nat, le plan vélo n'est pas modifié. Allures de Jack Daniels : un niveau (seuil ou chrono) → VDOT → allures E / M / T / I / R ;
 // l'allure spécifique = l'objectif de temps (sinon la prédiction). Périodisation construite en arrière depuis la course.
-const triMode = () => tri()?.mode === 'run' ? 'run' : 'tri';
+const triMode = () => ['run', 'swim'].includes(tri()?.mode) ? tri().mode : 'tri';
 const runOn = () => triOn() && triMode() === 'run';
-const triFull = () => triOn() && triMode() !== 'run';
+const swimOn = () => triOn() && triMode() === 'swim';
+const triFull = () => triOn() && triMode() === 'tri';
 // weeks : durée conseillée ; min : en dessous, plan compressé ; taper : semaines d'affûtage avant la semaine de course
 // long / easy : durées (min) de la sortie longue et des footings, du début au pic ; ph : part des semaines de charge par phase
 const RUN_D = {
+  5:{ l:'5 km', km:5, weeks:8, min:5, taper:1, long:[45, 70], easy:[30, 40], ph:[0.2, 0.3, 0.3, 0.2], b2:'VO2max' },
   10:{ l:'10 km', km:10, weeks:10, min:6, taper:1, long:[50, 80], easy:[35, 45], ph:[0.2, 0.25, 0.3, 0.25], b2:'VO2max' },
   21:{ l:'Semi-marathon', km:21.0975, weeks:12, min:8, taper:1, long:[60, 105], easy:[40, 50], ph:[0.25, 0.25, 0.15, 0.35], b2:'Seuil + VO2max' },
   42:{ l:'Marathon', km:42.195, weeks:16, min:10, taper:2, long:[75, 150], easy:[45, 60], ph:[0.25, 0.25, 0.1, 0.4], b2:'Seuil + allure marathon' } };
+// trail (spec 003) : la périodisation suit la distance route la plus proche (10 / semi / marathon), la distance et le D+ réels
+// servent à la prédiction (Minetti) et aux libellés ; T.trail = true, T.race.run = km, T.race.runDp = D+
+const trailBucket = km => km <= 14 ? 10 : km <= 28 ? 21 : 42;
+const runKm = (T = tri()) => T?.trail ? (+T.race?.run || (RUN_D[T.dist] || RUN_D[10]).km) : (RUN_D[T?.dist] || RUN_D[10]).km;
+const runLabel = (T = tri()) => T?.trail ? `Trail ${String(Math.round(runKm(T)*10)/10).replace('.', ',')} km` : (RUN_D[T?.dist] || RUN_D[10]).l;
 // Daniels & Gilbert (1979) : VO2 de la vitesse (m/min) et part de VO2max tenable sur la durée (min)
 const vdotOf = (m, sec) => { const t = sec/60, v = m/t; return (-4.6 + 0.182258*v + 0.000104*v*v)/(0.8 + 0.1894393*Math.exp(-0.012778*t) + 0.2989558*Math.exp(-0.1932605*t)); };
 const vdotSpeed = vo2 => (-0.182258 + Math.sqrt(0.182258**2 + 4*0.000104*(vo2 + 4.6)))/(2*0.000104);
 const vdotPace = (vd, pct) => 60000/vdotSpeed(vd*pct); // s/km
 const vdotTime = (vd, m) => { let lo = 60, hi = 36000; for (let k = 0; k < 50; k++) { const t = (lo + hi)/2; vdotOf(m, t) > vd ? lo = t : hi = t; } return (lo + hi)/2; };
-// niveau actuel : chrono de référence si renseigné, sinon allure seuil (≈ allure 10 km + 8 s)
-const runVdot = (T = tri()) => T?.ref?.t ? vdotOf(T.ref.m, T.ref.t) : vdotOf(10000, ((T?.runThr || 270) - 8)*10);
+// VMA (km/h) → VDOT : coût en O2 de la vitesse à VMA (Daniels), × 0,95 (les tests de terrain surestiment un peu la vVO2max)
+const vdotFromVma = kmh => { const v = kmh*1000/60; return (-4.6 + 0.182258*v + 0.000104*v*v)*0.95; };
+// VDOT de départ quand on ne connaît ni chrono ni VMA (« je ne sais pas ») : remplacé par le test des 2 premières semaines
+const VDOT_LVL = { deb:32, inter:40, conf:48, expert:55 };
+// chrono et VMA qui ne collent pas (> 8 % d'écart de VDOT) : on demande lequel garder
+const runIncoherent = (vma, ref) => { if (!vma || !ref?.t) return null; const a = vdotFromVma(vma), b = vdotOf(ref.m, ref.t); return Math.abs(a - b)/Math.max(a, b) > 0.08 ? { vma: Math.round(a*10)/10, ref: Math.round(b*10)/10 } : null; };
+// natation : temps sur 400 m (s) → CSS (s/100 m) ≈ temps/4 + 3 s
+const cssFrom400 = sec => Math.round(sec/4 + 3);
+// niveau actuel : chrono de référence si renseigné, sinon VMA, sinon niveau déclaré, sinon allure seuil (≈ allure 10 km + 8 s)
+const runVdot = (T = tri()) => T?.ref?.t ? vdotOf(T.ref.m, T.ref.t) : T?.vma ? vdotFromVma(T.vma) : T?.vdot0 ? T.vdot0 : vdotOf(10000, ((T?.runThr || 270) - 8)*10);
 // relief : facteur de temps moitié montée, moitié descente (Minetti), 1 sur le plat
 const runHill = r => { const km = +r?.run || 10, dp = +r?.runDp || 0; if (dp < 50 || typeof minetti !== 'function') return 1; const g = dp/(km*500); return (minetti(g) + minetti(-g))/2; };
-const runPredict = (T = tri(), vd = runVdot(T)) => vdotTime(vd, RUN_D[T.dist].km*1000)*runHill(T.race);
+const runPredict = (T = tri(), vd = runVdot(T)) => vdotTime(vd, runKm(T)*1000)*runHill(T.race);
 // VDOT de l'objectif (ramené au plat)
-const runGoalVdot = (T = tri()) => T?.goal ? vdotOf(RUN_D[T.dist].km*1000, T.goal/runHill(T.race)) : null;
+const runGoalVdot = (T = tri()) => T?.goal ? vdotOf(runKm(T)*1000, T.goal/runHill(T.race)) : null;
 const RUN_PC = new Map();
 function runPaces(vd, T = tri()){
-  const key = vd.toFixed(2) + '|' + (T?.dist || 10) + '|' + (T?.goal || 0) + '|' + (T?.race?.runDp || 0) + '|' + (T?.ref?.t || T?.runThr);
+  const key = vd.toFixed(2) + '|' + (T?.dist || 10) + '|' + (T?.goal || 0) + '|' + (T?.race?.runDp || 0) + '|' + (T?.ref?.t || T?.vma || T?.vdot0 || T?.runThr) + '|' + runKm(T);
   if (RUN_PC.has(key)) return RUN_PC.get(key);
-  const D = RUN_D[T?.dist] || RUN_D[10], m = D.km*1000;
+  const km = runKm(T), m = km*1000;
   const P = { e: vdotPace(vd, 0.67), rec: vdotPace(vd, 0.58), m: vdotTime(vd, 42195)/42.195, t: vdotPace(vd, 0.88), i: vdotPace(vd, 0.975), r: vdotPace(vd, 1.05), hill: null };
-  P.rp = T?.goal ? T.goal/runHill(T.race)/D.km : vdotTime(runVdot(T), m)/D.km; // allure course visée (équivalent plat)
+  P.rp = T?.goal ? T.goal/runHill(T.race)/km : vdotTime(runVdot(T), m)/km; // allure course visée (équivalent plat)
   if (RUN_PC.size > 200) RUN_PC.clear(); RUN_PC.set(key, P); return P;
 }
-const RUN_ZL = z => ({ e:'footing (E)', rec:'récup trot', m:'allure marathon', t:'seuil (T)', i:'VO2max (I)', r:'vitesse (R)', hill:'côte · effort seuil', rp:`allure ${RUN_D[tri()?.dist]?.l.toLowerCase() || 'course'}` })[z] || z;
+const RUN_ZL = z => ({ e:'footing (E)', rec:'récup trot', m:'allure marathon', t:'seuil (T)', i:'VO2max (I)', r:'vitesse (R)', hill:'côte · effort seuil', rp:`allure ${tri()?.trail ? 'trail' : RUN_D[tri()?.dist]?.l.toLowerCase() || 'course'}` })[z] || z;
 const RUN_DEF = () => ({ mode:'run', enabled:false, dist:10, race:{ name:'', date:'', run:10, runDp:0, swim:0, bike:0, bikeDp:0 }, goal:null, ref:null,
   runPerWeek:4, runDays:[1, 3, 5, 6], swimPerWeek:0, swimDays:[], doubles:false, css:105, runThr:270 });
 // date conseillée quand aucune course n'est renseignée : dimanche après la durée conseillée
@@ -375,7 +417,7 @@ function runSlots(days, nQ, bike = []){
 function generateRun(T, keepFrom){
   const D = RUN_D[T.dist], race = T.race.date, W = runWeeks(T), t0 = keepFrom || todayISO(), out = [];
   const v0 = runVdot(T), vg = runGoalVdot(T), gap = vg ? Math.max(0, vg - v0) : 0;
-  const N = T.runDays.length, S0 = runSlots(T.runDays, N >= 4 ? 2 : N >= 2 ? 1 : 0, (() => { try { return S.profile ? pickDays(S.profile).key : []; } catch { return []; } })());
+  const N = T.runDays.length, S0 = runSlots(T.runDays, N >= 4 ? 2 : N >= 2 ? 1 : 0, (() => { try { return S.profile && bikeOn() ? pickDays(S.profile).key : []; } catch { return []; } })());
   const add = (w, dow, o) => { const date = addDays(w.ws, dow); if (date < t0 || date >= race || (S.profile?.absences || []).some(a => date >= a.from && date <= a.to)) return;
     out.push({ id: uid(), date, week: w.i, block: w.block, status:'planned', sport:'run', ph: w.ph, v: w.i, p: Math.round(w.p*100)/100,
       vd: Math.round((v0 + Math.min(gap, 0.25*(w.li || 0), 3))*10)/10, ...o }); };
@@ -397,11 +439,14 @@ function generateRun(T, keepFrom){
       else add(w, d, { wid:'qual', j, kind:'key' }); });
     S0.easy.forEach((d, j) => add(w, d, { wid:'easy', min: r5((E[0] + (E[1] - E[0])*w.p)*(w.ph === 'recov' || w.ph === 'taper' ? 0.8 : 1)), strides: j === 0 && S0.q.length < 2, kind: j < 2 ? 'key' : 'optional' }));
   }
+  // niveau estimé (« je ne sais pas ») : la 1re séance de qualité des 2 premières semaines devient un test VMA (6 min à fond)
+  if (T.levelGuess) { const q = out.filter(x => x.wid === 'qual' && x.ph !== 'race' && x.date < addDays(t0, 14)).sort((a, b) => a.date.localeCompare(b.date))[0]; if (q) { q.wid = 'test_vma'; q.kind = 'key'; } }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 // bibliothèque de séances : [phase][créneau] → variantes ; p = progression 0 → 1 dans la prépa
-const runQ = (dist, ph, j, v, p) => {
-  const wu = st(1, 900, 'e', 'Échauffement footing'), cd = st(1, 600, 'e', 'Retour au calme'), D = RUN_D[dist], rpl = `Allure ${D.l.toLowerCase()}`;
+const runQ = (dist0, ph, j, v, p, lab) => {
+  const dist = dist0 <= 10 ? 10 : dist0, D = RUN_D[dist0] || RUN_D[dist]; // 5 km : même construction que le 10 km, allure 5 km
+  const wu = st(1, 900, 'e', 'Échauffement footing'), cd = st(1, 600, 'e', 'Retour au calme'), rpl = lab || `Allure ${D.l.toLowerCase()}`;
   const S_ = (name, goal, ...s) => ({ name, goal, s:[wu, ...s, cd] });
   const base = [[S_('Fartlek 8 × 1 min', "Réveiller la vitesse sans entamer la base : 1 min vite, 1 min trot. Aisance avant tout.", st(8, 60, 'i', 'Vite', 60)),
       S_('Côtes courtes 10 × 20 s', "Force et foulée : 20 s en côte raide, fort mais relâché, retour en marchant. Le meilleur exercice anti-blessure.", st(10, 20, 'hill', 'Côte raide', 70), st(1, 600, 'e', 'Footing')),
@@ -451,12 +496,16 @@ const runQ = (dist, ph, j, v, p) => {
 };
 function runWorkout(x, T){
   const D = RUN_D[T.dist] || RUN_D[10];
+  if (x.wid === 'test_vma') return { name:'Test VMA 6 min', goal:"Après l'échauffement, 6 min à fond sur terrain plat, aussi régulier que possible : la distance parcourue ÷ 100 donne ta VMA (km/h). Note-la : tes allures seront recalculées.",
+    steps:[st(1, 900, 'e', 'Échauffement footing'), st(4, 20, 'r', 'Ligne droite', 60), st(1, 360, 'i', '6 min à fond (VMA)'), st(1, 600, 'e', 'Retour au calme')] };
   if (x.sport === 'race') { const pr = runPredict(T), g = T.goal, tgt = g || pr;
-    const tip = { 10:"Pars à ton allure, pas plus vite : les 2 premiers km trop rapides se paient au 7e.", 21:"Les 5 premiers km à l'allure prévue (ou 2-3 s plus lent), accélère après le 15e si tu te sens bien.", 42:"Allure régulière jusqu'au 30e, bois et mange dès le début (un gel toutes les 30-40 min). Le marathon commence au 30e." }[T.dist];
-    return { name:`🏁 ${T.race.name || D.l}`, goal:`${D.l}${T.race.runDp ? ` · ${T.race.runDp} m D+` : ''} · ${g ? 'objectif' : 'prédiction'} ${fmtHMS(tgt)} (${fmtPace(tgt/D.km)} /km). ${tip}`, steps:[] }; }
+    const tip = { 10:"Pars à ton allure, pas plus vite : les 2 premiers km trop rapides se paient au 7e.", 21:"Les 5 premiers km à l'allure prévue (ou 2-3 s plus lent), accélère après le 15e si tu te sens bien.", 42:"Allure régulière jusqu'au 30e, bois et mange dès le début (un gel toutes les 30-40 min). Le marathon commence au 30e.", 5:"Les 2 premiers km à l'allure prévue, puis accroche-toi : le 5 km se gagne dans le 4e." }[T.dist];
+    const tipT = "Pars très prudemment, marche dans les montées raides dès le début et mange tôt (toutes les 30-40 min) : le trail se gagne dans la 2e moitié.";
+    const L = runLabel(T), km = runKm(T);
+    return { name:`🏁 ${T.race.name || L}`, goal:`${L}${T.race.runDp ? ` · ${T.race.runDp} m D+` : ''} · ${g ? 'objectif' : 'prédiction'} ${fmtHMS(tgt)} (${fmtPace(tgt/km)} /km). ${T.trail ? tipT : tip}`, steps:[] }; }
   if (x.wid === 'long') { const P = runPaces(x.vd ?? runVdot(T)), sp = x.ph === 'spec' && T.dist >= 21 && x.v % 2 === 0, b2 = x.ph === 'build2' && T.dist >= 21 && x.v % 2 === 0;
     const rpMin = sp ? Math.round((T.dist === 42 ? 30 + x.p*30 : 20 + x.p*15)/5)*5 : b2 ? 15 : 0, tot = x.min*60, z = b2 ? 'm' : 'rp';
-    const lab = T.dist === 42 ? 'Allure marathon' : `Allure ${D.l.toLowerCase()}`;
+    const lab = T.trail ? 'Allure trail' : T.dist === 42 ? 'Allure marathon' : `Allure ${D.l.toLowerCase()}`;
     if (x.ph === 'spec' && T.dist === 42 && !sp) { const bl = Math.round((15 + x.p*10)/5)*5; // marathon : une longue sur deux avec 2 blocs à l'allure marathon au milieu
       return { name:`Sortie longue ${fmtDur(tot)} dont 2 × ${bl} min allure marathon`, goal:"Footing facile, 2 blocs à l'allure marathon au milieu (5 min de footing entre les deux), puis retour facile : régler l'allure et les ravitaillements.",
         steps:[st(1, 1800, 'e', 'Footing facile'), st(2, bl*60, 'rp', 'Allure marathon', 300), st(1, Math.max(600, tot - 1800 - bl*120 - 300), 'e', 'Footing facile')] }; }
@@ -466,7 +515,7 @@ function runWorkout(x, T){
       steps: rpMin ? [st(1, tot - rpMin*60, 'e', 'Footing facile'), st(1, rpMin*60, z, b2 ? 'Allure marathon' : lab)] : [st(1, tot, 'e', x.dp ? `Footing vallonné · ${x.dp} m D+` : 'Footing facile')] }; }
   if (x.wid === 'easy') return { name:`Footing ${x.min} min${x.strides ? ' + lignes droites' : ''}`, goal: x.strides ? "Footing facile, aisance respiratoire totale, puis 6 accélérations progressives de 20 s." : "Footing facile : récupérer en faisant tourner les jambes.",
     steps: x.strides ? [st(1, (x.min - 4)*60, 'e', 'Footing facile'), st(6, 20, 'r', 'Ligne droite', 30)] : [st(1, x.min*60, 'e', 'Footing facile')] };
-  return runQ(T.dist, x.ph, x.j || 0, x.v || 0, x.p || 0);
+  return runQ(T.dist, x.ph, x.j || 0, x.v || 0, x.p || 0, T.trail ? 'Allure trail' : null);
 }
 /* ===== /COURSE À PIED ===== */
 const TRI_IC = { swim:'🏊', run:'🏃', race:'🏁' };
