@@ -128,7 +128,7 @@ const Cloud = (() => {
   async function handleIcuReturn(){
     const q = new URLSearchParams(location.search);
     if (q.get('state') !== 'icu') return;
-    history.replaceState(null, '', appUrl());
+    window.history.replaceState(null, '', appUrl());
     if (q.get('error')) return toast('Connexion Intervals.icu annulée');
     if (!session) return toast('Connecte-toi puis relance la connexion Intervals.icu');
     try {
@@ -257,7 +257,7 @@ const Cloud = (() => {
   async function handleStravaReturn(){
     const q = new URLSearchParams(location.search);
     if (q.get('state') !== 'strava') return;
-    history.replaceState(null, '', appUrl());
+    window.history.replaceState(null, '', appUrl());
     if (q.get('error')) return toast('Connexion Strava annulée');
     if (!session) return toast('Connecte-toi puis relance la connexion Strava');
     const { data, error } = await sb.functions.invoke('strava', { body: { action:'exchange', code: q.get('code'), scope: q.get('scope') } });
