@@ -41,7 +41,7 @@ const kicker = pg => pg.textContent('.tr-kick');
     thr: rnPace('t'), longDp: Math.max(...S.triPlan.filter(x => x.wid === 'long').map(x => x.dp || 0)), draft: localStorage.getItem('ftpb_onb_draft') }));
   assert(v.sport === 'run' && v.lvl === 'inter' && v.vol === 25, `profil : sport run, niveau, volume (${v.sport}, ${v.lvl}, ${v.vol})`);
   assert(v.plan === 0, `pas de plan vélo (${v.plan} séances)`);
-  assert(v.mode === 'run' && v.trail === true && v.dist === 42 && v.km === 30 && v.dp === 1500 && v.vma === 15, `plan trail 30 km 1 500 m D+ depuis la VMA (${v.mode}, ${v.dist}, ${v.km}, ${v.dp}, ${v.vma})`);
+  assert(v.mode === 'run' && v.trail === true && v.dist === 21 && v.km === 30 && v.dp === 1500 && v.vma === 15, `plan trail 30 km 1 500 m D+ depuis la VMA (${v.mode}, ${v.dist}, ${v.km}, ${v.dp}, ${v.vma})`);
   assert(JSON.stringify(v.days) === '[1,2,3,4]' && v.n >= 40 && v.race === '2027-03-21', `séances course sur les jours cochés (${v.days}, ${v.n} séances, course le ${v.race})`);
   assert(/Éco Trail/.test(v.raceName) && v.thr > 240 && v.thr < 290 && v.longDp >= 200, `jour J, allure seuil ${Math.round(v.thr)} s/km (VMA 15), sorties longues avec D+ (${v.longDp} m)`);
   assert(!v.draft, 'brouillon effacé');

@@ -1,6 +1,8 @@
 "use strict";
 // FTP Builder · Supabase (compte, synchro), Strava, Intervals.icu
 /* ============ cloud : Supabase (compte, synchro) + Strava ============ */
+// recalage hebdomadaire du plan course (spec 003) : après le chargement des séances, jamais avant (une séance faite mais pas encore synchronisée passerait pour manquée)
+const runAdaptNow = () => { try { if (RunAdapt.check('semaine')) { render(); if (Cloud.icu?.connected) Cloud.pushPlan(false).catch(() => {}); } } catch (e) { Errors.report(e, 'recalage'); } };
 const Cloud = (() => {
   const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, detectSessionInUrl: true, flowType: 'pkce' } }) : null;
   let session = null, authKnown = false, pushTimer = null, strava = { connected: false }, busy = false, ready = false; // ready : compte et connexions vérifiés (le guide attend ce moment)
@@ -10,9 +12,9 @@ const Cloud = (() => {
   const user = () => session?.user || null;
 
   async function init(){
-    if (!sb) { authKnown = true; ready = true; render(); window.splashReady?.(); return; }
+    if (!sb) { authKnown = true; ready = true; runAdaptNow(); render(); window.splashReady?.(); return; }
     const { data } = await sb.auth.getSession(); session = data.session; authKnown = true;
-    if (!session) { ready = true; render(); window.splashReady?.(); }
+    if (!session) { ready = true; runAdaptNow(); render(); window.splashReady?.(); }
     sb.auth.onAuthStateChange((ev, s) => { const was = !!session; session = s; if (s && !was) afterLogin(); if (!s && was) { strava = { connected:false }; pulled = false; hold = false; render(); } });
     await handleStravaReturn();
     await handleIcuReturn();
@@ -26,6 +28,7 @@ const Cloud = (() => {
     await importInbox();
     if (icu.connected) await autoIcu();
     await Health.load(sb);
+    runAdaptNow(); // recalage hebdomadaire du plan course, une fois les séances de la semaine arrivées
     render(); window.splashReady?.(); // données là : l'écran d'ouverture peut s'effacer
     Social.load().then(async () => { await Ride.load(); if (TAB === 'today' && TODAY_PANE === 'defis') render(); });
     Tour.maybe(); // visite guidée : une fois, juste après l'authentification
@@ -98,7 +101,7 @@ const Cloud = (() => {
     const t = todayISO(), until = addDays(t, 28);
     const items = S.plan.filter(s => s.status === 'planned' && s.date >= t && s.date <= until);
     const titems = triOn() ? (S.triPlan || []).filter(x => x.sport !== 'race' && x.status !== 'skipped' && x.date >= t && x.date <= until && !triDone(x)) : [];
-    const sig = JSON.stringify([ftp(), adj(), items.map(s => [s.id, s.date, s.workoutId, s.adj || 1]), titems.map(x => [x.id, x.date, x.wid, x.ph]), tri()?.css, tri()?.runThr, tri()?.goal, tri()?.ref?.t, titems.map(x => x.vd)]);
+    const sig = JSON.stringify([ftp(), adj(), items.map(s => [s.id, s.date, s.workoutId, s.adj || 1]), titems.map(x => [x.id, x.date, x.wid, x.ph, x.min, x.status]), tri()?.css, tri()?.runThr, tri()?.goal, tri()?.ref?.t, tri()?.vma, titems.map(x => x.vd)]);
     if (!force && sig === S.icuPushSig) return 0;
     const events = items.map(s => { const W = WORKOUTS[s.workoutId]; return { date: s.date, name: `${W.name}${s.kind==='optional'?' (optionnelle)':''}`, external_id: 'ftpb-' + s.id, moving_time: wDur(s.workoutId),
       description: `${W.goal}\n\nFTP ${ftp()} W · créé par FTP Builder\n\n${icuText(s.workoutId)}`, fit_base64: b64(encodeWorkout(s.workoutId, ftp() * sAdj(s))) }; });

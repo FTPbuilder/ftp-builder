@@ -342,7 +342,7 @@ const RUN_D = {
   42:{ l:'Marathon', km:42.195, weeks:16, min:10, taper:2, long:[75, 150], easy:[45, 60], ph:[0.25, 0.25, 0.1, 0.4], b2:'Seuil + allure marathon' } };
 // trail (spec 003) : la périodisation suit la distance route la plus proche (10 / semi / marathon), la distance et le D+ réels
 // servent à la prédiction (Minetti) et aux libellés ; T.trail = true, T.race.run = km, T.race.runDp = D+
-const trailBucket = km => km <= 14 ? 10 : km <= 28 ? 21 : 42;
+const trailBucket = km => km <= 14 ? 10 : km <= 30 ? 21 : 42; // ≤ 30 km : 12 semaines (semi), au-delà 16 (marathon)
 const runKm = (T = tri()) => T?.trail ? (+T.race?.run || (RUN_D[T.dist] || RUN_D[10]).km) : (RUN_D[T?.dist] || RUN_D[10]).km;
 const runLabel = (T = tri()) => T?.trail ? `Trail ${String(Math.round(runKm(T)*10)/10).replace('.', ',')} km` : (RUN_D[T?.dist] || RUN_D[10]).l;
 // Daniels & Gilbert (1979) : VO2 de la vitesse (m/min) et part de VO2max tenable sur la durée (min)
@@ -434,14 +434,42 @@ function generateRun(T, keepFrom){
     let lmin = r5((L[0] + (L[1] - L[0])*w.p)*f);
     if (w.ph === 'taper') { const left = diffDays(w.ws, monday(race))/7; lmin = r5(L[1]*(left >= 2 ? 0.7 : T.dist === 42 ? 0.5 : 0.6)); }
     if (T.dist === 42) lmin = Math.min(lmin, r5(32*runPaces(v0).e/60)); // pas plus de ~32 km en sortie longue
-    add(w, S0.long, { wid:'long', min: lmin, dp: w.ph === 'spec' && (+T.race.runDp || 0) >= 200 ? r5(Math.min(+T.race.runDp, 150 + w.p*(+T.race.runDp))/10)*10 : 0, kind:'key' });
+    // D+ des sorties longues : trail → de 150 m (seuil) à 60 % du D+ de la course au pic ; route vallonnée → bloc spécifique seulement
+    const dpR = +T.race.runDp || 0, dpMax = Math.max(150, dpR*0.6), r50 = x => Math.round(x/50)*50;
+    const dp = dpR < 200 ? 0 : T.trail ? (w.ph === 'build2' || w.ph === 'spec' ? r50(150 + w.p*(dpMax - 150)) : w.ph === 'build' ? 150 : 0)
+      : w.ph === 'spec' ? r5(Math.min(dpR, 150 + w.p*dpR)/10)*10 : 0;
+    add(w, S0.long, { wid:'long', min: lmin, dp, kind:'key' });
+    // trail : la dernière séance de qualité de la semaine devient spécifique (côtes longues, marche-course, descente), une semaine sur deux s'il n'y en a qu'une
+    const trailQ = j => T.trail && ['build', 'build2', 'spec'].includes(w.ph) && j === S0.q.length - 1 && (S0.q.length > 1 || w.i % 2 === 1);
     S0.q.forEach((d, j) => { if (w.ph === 'recov' || w.ph === 'taper') { if (j === 0) add(w, d, { wid:'qual', j:0, kind:'key' }); else add(w, d, { wid:'easy', min: r5(E[0]*0.8), strides:true, kind:'key' }); }
+      else if (trailQ(j)) add(w, d, { wid: ['hills', 'walkrun', 'downhill'][(w.li || 0) % 3], kind:'key' });
       else add(w, d, { wid:'qual', j, kind:'key' }); });
     S0.easy.forEach((d, j) => add(w, d, { wid:'easy', min: r5((E[0] + (E[1] - E[0])*w.p)*(w.ph === 'recov' || w.ph === 'taper' ? 0.8 : 1)), strides: j === 0 && S0.q.length < 2, kind: j < 2 ? 'key' : 'optional' }));
   }
   // niveau estimé (« je ne sais pas ») : la 1re séance de qualité des 2 premières semaines devient un test VMA (6 min à fond)
   if (T.levelGuess) { const q = out.filter(x => x.wid === 'qual' && x.ph !== 'race' && x.date < addDays(t0, 14)).sort((a, b) => a.date.localeCompare(b.date))[0]; if (q) { q.wid = 'test_vma'; q.kind = 'key'; } }
-  return out.sort((a, b) => a.date.localeCompare(b.date));
+  out.sort((a, b) => a.date.localeCompare(b.date));
+  // volume de départ et plafond de hausse hebdomadaire (10 % débutant / intermédiaire, 15 % confirmé / expert)
+  const v0km = S.profile?.runVolumeKm;
+  if (v0km !== '' && v0km != null && +v0km >= 0 && tri() === T) runCapVolume(out, +v0km, 1 + runCapPct()/100, N);
+  return out;
+}
+const runCapPct = (lvl = S.profile?.runLevel) => ({ deb:10, inter:10, conf:15, expert:15 })[lvl] ?? 10;
+// km estimés d'une liste de séances course
+const runKmOf = xs => xs.filter(x => x.sport === 'run').reduce((a, x) => a + triEst(x).m/1000, 0);
+// plafonne chaque semaine de charge à (semaine de charge précédente) × cap, en raccourcissant footings et sortie longue (qualité intacte)
+function runCapVolume(out, base, cap, nDays){
+  const weeks = {}; for (const x of out) if (x.sport === 'run') (weeks[x.week] ||= []).push(x);
+  let prev = Math.max(base, 10);
+  for (const k of Object.keys(weeks).map(Number).sort((a, b) => a - b)) {
+    const L = weeks[k], ph = L[0].ph; if (['recov', 'taper', 'race'].includes(ph)) continue;
+    const allowed = prev*cap, km = runKmOf(L);
+    if (km > allowed + 0.05) { const sc = L.filter(x => x.wid === 'easy' || x.wid === 'long'), skm = runKmOf(sc), q = km - skm;
+      if (skm > 0) { const f = Math.max(0.4, (allowed - q)/skm);
+        for (const x of sc) { const lo = x.wid === 'long' ? 30 : 20; x.min = Math.max(lo, Math.floor(x.min*f/5)*5); x.capped = true; } } }
+    const after = runKmOf(L), partial = L.length < nDays;
+    prev = partial ? Math.max(after, prev) : after;
+  }
 }
 // bibliothèque de séances : [phase][créneau] → variantes ; p = progression 0 → 1 dans la prépa
 const runQ = (dist0, ph, j, v, p, lab) => {
@@ -496,6 +524,13 @@ const runQ = (dist0, ph, j, v, p, lab) => {
 };
 function runWorkout(x, T){
   const D = RUN_D[T.dist] || RUN_D[10];
+  const wu = st(1, 900, 'e', 'Échauffement footing'), cd = st(1, 600, 'e', 'Retour au calme');
+  if (x.wid === 'hills') { const n = 5 + Math.round((x.p || 0)*3);
+    return { name:`Côtes longues ${n} × 3 min`, goal:"Montée régulière (6-10 %) à effort seuil, à la FC plutôt qu'à l'allure : la force qui portera tes montées de course. Descente en trottinant.", steps:[wu, st(n, 180, 'hill', 'Côte longue · effort seuil (FC)', 180), cd] }; }
+  if (x.wid === 'walkrun') { const n = 4 + Math.round((x.p || 0)*2);
+    return { name:`Marche-course en montée ${n} × 5 min`, goal:"Spécifique trail : en côte, 3 min de course puis 2 min de marche rapide, mains sur les cuisses. On apprend à marcher vite là où courir ne sert à rien.", steps:[wu, st(n, 300, 'hill', 'Montée : 3 min course + 2 min marche rapide', 90), cd] }; }
+  if (x.wid === 'downhill') { const n = 6 + Math.round((x.p || 0)*2);
+    return { name:`Descentes techniques ${n} × 2 min`, goal:"Descente roulante à technique : pas courts et rapides, regard 3-4 m devant, bras écartés. On remonte en marchant. C'est là qu'on gagne du temps sans se fatiguer.", steps:[wu, st(n, 120, 'e', 'Descente technique, pas courts', 150), cd] }; }
   if (x.wid === 'test_vma') return { name:'Test VMA 6 min', goal:"Après l'échauffement, 6 min à fond sur terrain plat, aussi régulier que possible : la distance parcourue ÷ 100 donne ta VMA (km/h). Note-la : tes allures seront recalculées.",
     steps:[st(1, 900, 'e', 'Échauffement footing'), st(4, 20, 'r', 'Ligne droite', 60), st(1, 360, 'i', '6 min à fond (VMA)'), st(1, 600, 'e', 'Retour au calme')] };
   if (x.sport === 'race') { const pr = runPredict(T), g = T.goal, tgt = g || pr;

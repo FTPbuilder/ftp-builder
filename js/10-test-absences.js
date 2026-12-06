@@ -68,7 +68,7 @@ function absenceDlg(){
     const from = $('#abFrom').value, to = $('#abTo').value;
     if (!from || !to || to < from) { $('#abPrev').innerHTML = '<p class="small" style="color:var(--bad)">Vérifie les dates.</p>'; return; }
     const { hit, moved } = planAbsence(from, to);
-    if (!hit.length) { $('#abPrev').innerHTML = `<div class="note ok">Aucune séance prévue sur ces dates : rien à déplacer.</div><div class="row"><button class="btn primary" id="abOk">Enregistrer l'absence</button></div>`; $('#abOk').onclick = () => applyAbsence(from, to, new Map()); return; }
+    if (!hit.length) { $('#abPrev').innerHTML = `<div class="note ok">${runOn() ? 'Tes séances de course sur ces dates seront recasées juste après, ou retirées s’il n’y a pas de créneau.' : 'Aucune séance prévue sur ces dates : rien à déplacer.'}</div><div class="row"><button class="btn primary" id="abOk">Enregistrer l'absence</button></div>`; $('#abOk').onclick = () => applyAbsence(from, to, new Map()); return; }
     $('#abPrev').innerHTML = `<h3>${hit.length} séance${hit.length>1?'s':''} concernée${hit.length>1?'s':''}</h3>` + hit.sort((a,b)=>a.date.localeCompare(b.date)).map(s => {
       const m = moved.get(s.id);
       return `<div class="hist" style="flex-wrap:wrap"><div style="flex:1;min-width:160px"><b>${esc(WORKOUTS[s.workoutId].name)}</b><div class="tiny muted">prévue ${fmtDate(s.date)}${mandatory(s)?'':' · optionnelle'}</div></div>
@@ -105,12 +105,15 @@ function applyAbsence(from, to, choices){
   // jours indisponibles mémorisés pour les prochaines régénérations
   p.absences.push(rec);
   S.plan.sort((a,b)=>a.date.localeCompare(b.date));
+  const ra = runOn() ? RunAdapt.check('absence') : null; // plan course : séances recasées après l'absence ou retirées (spec 003)
+  if (ra) rec.runAdapt = ra.id;
   save(); closeDlg(); render();
-  const mv = rec.moves.length; toast(mv ? `Absence enregistrée · ${mv} séance${mv>1?'s':''} reprogrammée${mv>1?'s':''}` : 'Absence enregistrée');
+  const mv = rec.moves.length + (ra ? ra.changes.filter(c => c.field === 'date' || c.field === 'status').length : 0); toast(mv ? `Absence enregistrée · ${mv} séance${mv>1?'s':''} reprogrammée${mv>1?'s':''}` : 'Absence enregistrée');
 }
 function undoAbsence(id){
   const p = S.profile; const a = (p.absences||[]).find(x => x.id === id); if (!a) return;
   for (const m of a.moves) { const s = S.plan.find(x => x.id === m.id); if (s && s.status !== 'done') { s.date = m.date; s.status = m.status; s.week = m.week; } }
+  if (a.runAdapt) RunAdapt.undo(a.runAdapt);
   p.absences = p.absences.filter(x => x.id !== id);
   S.plan.sort((x,y)=>x.date.localeCompare(y.date)); save(); render(); toast('Absence annulée, séances remises à leur place');
 }

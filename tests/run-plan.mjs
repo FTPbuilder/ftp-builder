@@ -71,4 +71,31 @@ console.log(JSON.stringify(o));
 assert(o.tenBlocks.includes('VO2max') && o.tenBlocks.includes('Spécifique 10 km') && o.tenVo2 >= 1, '10 km : bloc VO2max et spécifique 10 km');
 assert(o.marLong >= 140 && o.marLong <= 150 && o.marMp >= 3 && o.marTaper >= 4, 'marathon : longue jusqu\'à ~2h30, longues à allure marathon, 2 semaines d\'affûtage');
 assert(o.marQ.join() === 'easy,qual,long', '3 courses : footing mar., qualité jeu., longue dim.');
+// spec 003 (US2) : 5 km, trail (séances spécifiques, D+ progressif), allures depuis la VMA, plafond de hausse hebdomadaire
+const u = await pg.evaluate(() => {
+  const mk = (o, prof = {}) => { Object.assign(S.profile, { runLevel:'inter', runVolumeKm:'' }, prof); const T = { ...RUN_DEF(), enabled:true, runThr:255, start:'2026-11-15', runDays:[1, 3, 5, 6], runPerWeek:4, ...o }; S.tri = T; return generateRun(T, '2026-11-16'); };
+  const res = {};
+  const five = mk({ dist:5, goal:null, race:{ name:'5', date: runDefaultDate(5, '2026-11-15'), run:5, runDp:0 } });
+  Object.assign(res, { fiveWeeks: new Set(five.map(x => x.week)).size, fiveSpec: five.some(x => x.block === 'Spécifique 5 km'), fiveName: runWorkout(five.find(x => x.wid === 'qual' && x.ph === 'spec'), S.tri).name });
+  const tr = mk({ dist: trailBucket(30), trail:true, vma:16, race:{ name:'Trail', date:'2027-03-21', run:30, runDp:1500 } });
+  const longs = tr.filter(x => x.wid === 'long');
+  Object.assign(res, { trDist: S.tri.dist, trWids: [...new Set(tr.map(x => x.wid))], trDpMax: Math.max(...longs.map(x => x.dp || 0)), trDpFirst: longs.filter(x => x.dp).map(x => x.dp)[0],
+    trDpRise: longs.filter(x => x.dp).every((x, i, A) => !i || x.dp >= A[i - 1].dp || ['recov', 'taper'].includes(x.ph)), thrVma: Math.round(rnPace('t', tr[0])),
+    hill: runWorkout(tr.find(x => x.wid === 'hills'), S.tri).steps.find(s => s.z === 'hill') != null, trRace: runWorkout(tr.find(x => x.sport === 'race'), S.tri).goal, trLabel: runLabel(S.tri) });
+  // plafond : volume de départ 25 km, intermédiaire → +10 % max d'une semaine de charge à la suivante
+  const cap = (lvl, vol) => { const P = mk({ dist:21, goal:null, race:{ name:'Semi', date:'2027-03-07', run:21.1, runDp:0 } }, { runLevel: lvl, runVolumeKm: vol });
+    const wk = {}; for (const x of P) if (x.sport === 'run') (wk[x.week] ||= []).push(x);
+    const km = Object.keys(wk).map(Number).sort((a, b) => a - b).map(k => ({ k, ph: wk[k][0].ph, n: wk[k].length, km: runKmOf(wk[k]) }));
+    let prev = vol, worst = 0, first = null; for (const w of km) { if (['recov', 'taper', 'race'].includes(w.ph)) continue; if (first == null) first = w.km; worst = Math.max(worst, w.km/Math.max(prev, 10)); prev = w.n < 4 ? Math.max(w.km, prev) : w.km; }
+    return { first: Math.round(first*10)/10, worst: Math.round(worst*1000)/1000 }; };
+  Object.assign(res, { capInter: cap('inter', 25), capConf: cap('conf', 25), capNone: (() => { const P = mk({ dist:21, goal:null, race:{ name:'Semi', date:'2027-03-07', run:21.1, runDp:0 } }); return P.filter(x => x.capped).length; })() });
+  return res; });
+console.log(JSON.stringify(u));
+assert(u.fiveWeeks >= 8 && u.fiveSpec && /Allure 5 km/.test(u.fiveName), `5 km : 8 semaines conseillées, bloc spécifique 5 km (${u.fiveName})`);
+assert(u.trDist === 21 && ['hills', 'walkrun', 'downhill'].every(w => u.trWids.includes(w)), `trail 30 km : préparation semi, côtes longues, marche-course, descentes (${u.trWids})`);
+assert(u.trDpFirst === 150 && u.trDpMax === 900 && u.trDpRise, `trail : D+ des sorties longues de 150 m à 60 % du D+ de course (${u.trDpFirst} → ${u.trDpMax} m)`);
+assert(u.thrVma >= 250 && u.thrVma <= 265 && u.hill && u.trLabel === 'Trail 30 km' && /Trail 30 km · 1500 m D\+/.test(u.trRace), `VMA 16 km/h → seuil ${u.thrVma} s/km ; montées à la FC ; jour J « Trail 30 km »`);
+assert(u.capInter.first <= 27.6 && u.capInter.worst <= 1.101, `plafond intermédiaire : 1re semaine ≤ 25 km × 1,10, hausse ≤ 10 %/sem (${JSON.stringify(u.capInter)})`);
+assert(u.capConf.worst <= 1.151 && u.capConf.first > u.capInter.first, `plafond confirmé : ≤ 15 %/sem (${JSON.stringify(u.capConf)})`);
+assert(u.capNone === 0, 'sans volume déclaré : pas de plafond (plans existants inchangés)');
 console.log('errs', errs); if (errs.length) process.exitCode = 1; await b.close();

@@ -152,7 +152,7 @@ function todayHTML(){
     { k:'heures', l:'Heures de sport', v:fmtH(sh.cur), u:'h', sub:`${sh.cur>=sh.prev?'+':'−'}${fmtH(Math.abs(sh.cur-sh.prev))} h vs 7 j précédents` },
     { k:'defis', l:'Défis', v:chPct, u:'%', sub:chs.length ? [chs[0].name, ...chs.slice(1).map(x=>`${x.name} ${x.pct} %`)].join(' · ') : '' },
   ];
-  if (!TODAY_PANE) return h + formeAdviceHTML() + guideCardHTML() + recapBannerHTML() + homeHTML({ wk, sh, sc, ll, chs });
+  if (!TODAY_PANE) return h + formeAdviceHTML() + RunAdapt.bannerHTML() + guideCardHTML() + recapBannerHTML() + homeHTML({ wk, sh, sc, ll, chs });
   const cur = tiles.find(x => x.k === TODAY_PANE);
   h += `<div class="pane-in" id="todayPane" data-p="${TODAY_PANE}"><div class="pane-head"><button class="pane-back" data-paneback="1" aria-label="Retour aux tuiles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${cur.l}</h2><span class="pane-num num">${cur.v}${cur.u?`<small>${cur.u}</small>`:''}</span></div>`;
   if (TODAY_PANE === 'heures') h += sportHoursHTML();
@@ -1075,7 +1075,7 @@ function triRowHTML(x){
   const meta = x.sport === 'race' ? esc(T_raceLine()) : `${fmtDur(E.sec)} · ${x.sport === 'swim' ? E.m + ' m' : (E.m/1000).toFixed(1).replace('.', ',') + ' km'}${x.kind === 'optional' ? ' · optionnelle' : ''}`;
   return `<div class="sess ${stt === 'missed' ? 'planned' : stt} ${x.date === t ? 'today' : ''} ${x.kind === 'optional' ? 'opt' : ''} tri-${x.sport}" data-tri="${x.id}">
     <div class="d"><span>${DOW[dowMon(x.date)]}</span><b class="num">${parseD(x.date).getDate()}</b></div>
-    <div class="m"><b>${TRI_IC[x.sport]} ${esc(W.name)}</b><span class="tiny muted">${meta}</span></div>
+    <div class="m"><b>${TRI_IC[x.sport]} ${esc(W.name)}${x.origin && runOn() && RunAdapt.why(x) ? ' <span class="chip tiny radapt-chip">Recalée</span>' : ''}</b><span class="tiny muted">${meta}</span></div>
     <div class="st">${stt === 'done' ? '✅' : stt === 'skipped' ? '⏭️' : stt === 'missed' ? '😞' : x.sport === 'race' ? '🏁' : ''}</div></div>`;
 }
 const T_raceLine = () => { const r = tri().race; if (swimOn()) return `${(r.swim/1000).toString().replace('.', ',')} km en eau libre`; if (runOn()) return `${runLabel()}${r.runDp ? ` · ${r.runDp} m D+` : ''}${tri().goal ? ` · objectif ${fmtHMS(tri().goal)}` : ''}`; return `${r.swim} m · ${r.bike} km (${r.bikeDp} m D+) · ${r.run} km (${r.runDp} m D+)`; };
@@ -1191,11 +1191,14 @@ function triDlg(id){
     <h2 style="margin:6px 0">${TRI_IC[x.sport]} ${esc(W.name)}</h2><p class="muted small">${esc(W.goal)}</p>
     ${x.sport === 'race' ? `<div class="note ok">${daysLeft > 0 ? `J-${daysLeft}` : daysLeft === 0 ? "C'est aujourd'hui !" : 'Course passée'} · ${esc(T_raceLine())}</div>`
       : `<div class="grid3" style="margin:8px 0"><div class="kpi"><div class="v num" style="font-size:22px">${fmtDur(E.sec)}</div><div class="l">Durée estimée</div></div><div class="kpi"><div class="v num" style="font-size:22px">${x.sport === 'swim' ? E.m + ' m' : '~' + (E.m/1000).toFixed(1).replace('.', ',') + ' km'}</div><div class="l">Distance</div></div><div class="kpi"><div class="v num" style="font-size:22px">${x.sport === 'swim' ? fmtPace(tri().css) : fmtPace(runOn() ? rnPace('t', x) : tri().runThr)}</div><div class="l">${x.sport === 'swim' ? 'CSS /100 m' : 'Seuil /km'}</div></div></div>`}
+    ${x.origin && runOn() && RunAdapt.why(x) ? `<div class="note" style="margin:8px 0">🔁 Recalée (${esc(RunAdapt.why(x))})${x.origin.date !== x.date ? ` · prévue le ${fmtShort(x.origin.date)}` : ''}${x.origin.min != null && x.origin.min !== x.min ? ` · ${x.origin.min} → ${x.min} min` : ''}</div>` : ''}
     ${adaptHTML('t', x)}
     ${triStepsHTML(x, W)}
+    ${runOn() && x.sport === 'run' ? runFeelHTML(x) : ''}
     ${stt === 'done' ? `<div class="note ok" style="margin-top:10px">✅ Faite : ${esc(done.w.type)} · ${fmtDur(done.w.duration_min*60)}${done.w.distance_km ? ` · ${x.sport === 'swim' ? Math.round(done.w.distance_km*1000) + ' m' : (+done.w.distance_km).toFixed(1).replace('.', ',') + ' km'}` : ''}</div>` : stt === 'missed' ? `<div class="note warn" style="margin-top:10px">Pas de séance de ${x.sport === 'swim' ? 'nat' : 'course'} trouvée ce jour-là.</div>` : ''}
     ${x.sport !== 'race' ? `<div class="row" style="margin-top:12px;flex-wrap:wrap">
       ${x.sport === 'swim' && typeof Swim3D !== 'undefined' ? Swim3D.button(x.id) : ''}
+      ${x.sport === 'run' && runOn() && stt !== 'done' ? `<button class="btn" data-runwatch="${x.id}">⌚ Envoyer sur ma montre</button>` : ''}
       <button class="btn" data-swap="t:${x.id}">🔄 ${x.swap ? 'Modifier le remplacement' : 'Changer de séance'}</button>
       ${done ? `<button class="btn" data-ssess="w:${esc(done.w.start_at)}">Voir la séance faite</button>` : ''}
       <label class="small" style="display:flex;gap:6px;align-items:center">Déplacer au <input type="date" id="triMove" value="${x.date}" style="width:auto"></label>
@@ -1203,7 +1206,35 @@ function triDlg(id){
     <p class="tiny muted" style="margin-top:10px">${runOn() ? `Allures de Daniels pour un VDOT de ${(x.vd ?? runVdot()).toFixed(1).replace('.', ',')}${x.vd > runVdot() + 0.05 ? ' (ton niveau actuel + la progression prévue à cette semaine)' : ' (ton niveau actuel)'} · allure course ${fmtPace(rnPace('rp', x))} /km` : `Allures calculées sur ta CSS (${fmtPace(tri().css)} /100 m) et ton seuil course (${fmtPace(tri().runThr)} /km)`} · <a href="#" id="triEdit">modifier</a></p>`);
   $('#triEdit').onclick = e => { e.preventDefault(); runOn() ? runSetupDlg() : triSetupDlg(); };
   if ($('#triSkip')) $('#triSkip').onclick = () => { x.status = x.status === 'skipped' ? 'planned' : 'skipped'; save(); render(); triDlg(id); };
+  bindRunFeel(x, id);
   if ($('#triMove')) $('#triMove').onchange = e => { const d = e.target.value; if (!d) return; x.date = d; S.triPlan.sort((a, b) => a.date.localeCompare(b.date)); save(); render(); toast(`Séance déplacée au ${fmtDate(d)}`); triDlg(id); };
+}
+/* ----- course à pied (spec 003, US2) : ressenti après la séance, résultat du test VMA ----- */
+function runFeelHTML(x){
+  if (x.date > todayISO() || x.status === 'skipped') return '';
+  const f = x.feel || {}, test = x.wid === 'test_vma';
+  return `<div class="card" style="margin:12px 0 0;padding:12px"><b>${f.rpe ? 'Ton ressenti' : 'Comment ça s’est passé ?'}</b>
+    <div class="seg" data-rfeel="rpe" style="display:flex;flex-wrap:wrap;margin-top:8px" aria-label="Effort ressenti de 1 à 10">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button type="button" class="${f.rpe === n ? 'on' : ''}" data-v="${n}">${n}</button>`).join('')}</div>
+    <div class="tiny muted" style="margin-top:2px">1 très facile · 5 soutenu · 8 très dur · 10 à fond</div>
+    <label class="row small" style="gap:8px;margin-top:8px"><input type="checkbox" id="rfPain" ${f.pain ? 'checked' : ''} style="width:auto;min-height:0"> J'ai eu une douleur (articulation, tendon, muscle)</label>
+    <input type="text" id="rfNote" placeholder="Note (facultatif)" value="${esc(f.note || '')}" style="margin-top:8px">
+    ${test ? `<label class="f" for="rfVma" style="margin-top:8px">Distance parcourue en 6 min (m)</label><input type="number" id="rfVma" min="800" max="2600" step="10" inputmode="numeric" value="${tri().vmaTest?.m || ''}" placeholder="ex. 1500"><div class="tiny muted">÷ 100 = ta VMA en km/h : tes allures sont recalculées à partir de demain.</div>` : ''}
+    <div class="row" style="margin-top:10px"><button class="btn primary sm" id="rfSave">Enregistrer</button></div></div>`;
+}
+function bindRunFeel(x, id){
+  const b = $('#rfSave'); if (!b) return; let rpe = x.feel?.rpe || null;
+  dlgBody.querySelectorAll('[data-rfeel] button').forEach(el => el.onclick = () => { rpe = +el.dataset.v; dlgBody.querySelectorAll('[data-rfeel] button').forEach(y => y.classList.toggle('on', y === el)); });
+  b.onclick = () => {
+    const pain = $('#rfPain').checked, note = $('#rfNote').value.trim(), m = $('#rfVma') ? +$('#rfVma').value : 0;
+    if (!rpe && !pain && !m) return toast('Choisis un effort de 1 à 10');
+    x.feel = { ...(x.feel || {}), rpe, pain, note: note || undefined, at: Date.now() };
+    if (m >= 800 && m <= 2600) { const T = tri(), vma = Math.round(m/10)/10; // test VMA : nouvelle référence, plan régénéré à partir de demain
+      S.tri = { ...T, vma, ref: null, vdot0: null, levelGuess: false, vmaTest: { date: x.date, m } }; const t1 = addDays(todayISO(), 1); S.triPlan = [...S.triPlan.filter(y => y.date < t1), ...generateRun(S.tri, t1)]; toast(`VMA ${String(vma).replace('.', ',')} km/h : tes allures sont recalculées`); }
+    save();
+    const e = (rpe >= 9 || pain) ? RunAdapt.check('ressenti') : null;
+    render(); closeDlg();
+    if (e) setTimeout(() => toast('Semaine recalée : ' + e.text), 300); else if (!m) toast('Ressenti enregistré');
+  };
 }
 document.addEventListener('click', e => { const r = e.target.closest('[data-tri]'); if (r) triDlg(r.dataset.tri); const s = e.target.closest('[data-trisetup]'); if (s) triSetupDlg(); const rs = e.target.closest('[data-runsetup]'); if (rs) runSetupDlg(); });
 /* ===== ADAPTATION : « j'ai fait autre chose », recaser, alléger (v0.23) ===== */
@@ -1831,7 +1862,7 @@ function profileHTML(){
   if (PROFILE_PANE === 'gpx') return Library.gpxPane();
   if (PROFILE_PANE === 'garage') return Garage.pane();
   if (PROFILE_PANE === 'requests' && Garage.Adm.is) return Garage.reqPane();
-  return `<div class="set-row">${settingsBtnHTML()}${Garage.reqTileHTML()}</div>` + Library.squaresHTML() + Garage.tileHTML() + Library.racesHTML() + qHTML(S.profile, false) + `<div class="card"><h2>Données</h2>
+  return `<div class="set-row">${settingsBtnHTML()}${Garage.reqTileHTML()}</div>` + Library.squaresHTML() + Garage.tileHTML() + Library.racesHTML() + RunAdapt.historyHTML() + qHTML(S.profile, false) + `<div class="card"><h2>Données</h2>
     <div class="row" style="margin-bottom:8px"><button class="btn" data-tour="open">Revoir la visite guidée</button></div>
     <div class="row"><button class="btn" id="expJson">Exporter mes données (JSON)</button><button class="btn" id="impJson">Importer</button>
     <select id="themeSel" style="width:auto"><option value="auto">Thème auto</option><option value="dark">Sombre</option><option value="light">Clair</option></select></div>

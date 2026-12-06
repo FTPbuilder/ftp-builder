@@ -50,6 +50,45 @@ function encodeWorkout(wid, f){
   all[all.length-2] = crc & 0xFF; all[all.length-1] = crc >> 8;
   return all;
 }
+// Séance de course à pied (spec 003, US2) au format FIT workout : sport = course, cibles de vitesse (allure ± 3 %),
+// montées en zone cardio 4 ; une étape répétée → étape(s) + « répéter », lisible par les montres Garmin (dossier NewFiles ou Connect).
+function encodeRunWorkout(x){
+  const W = triWorkout(x), bytes = [], u8 = v => bytes.push(v & 0xFF), u16 = v => { u8(v); u8(v >> 8); }, u32 = v => { u8(v); u8(v >> 8); u8(v >> 16); u8(v >>> 24); };
+  const str = (t, n) => { const a = ascii(t).slice(0, n-1); for (let i=0;i<n;i++) u8(i < a.length ? a.charCodeAt(i) : 0); };
+  const def = (local, gnum, fields) => { u8(0x40 | local); u8(0); u8(0); u16(gnum); u8(fields.length); for (const [n,sz,t] of fields){ u8(n); u8(sz); u8(t); } };
+  const steps = [], one = (name, sec, z, int) => { const pace = rnPace(z, x); steps.push({ kind:'step', name, ms: sec*1000, pace, hr: !pace && z === 'hill', int }); };
+  W.steps.forEach((s, k) => { const int = k === 0 && s.z === 'e' ? 2 : k === W.steps.length - 1 && s.z === 'e' && W.steps.length > 1 ? 3 : 0;
+    if (s.n > 1) { const from = steps.length; one(s.l || 'Effort', s.d, s.z, 0); if (s.r) one('Recup', s.r, 'rec', 1); steps.push({ kind:'rep', from, n: s.n }); }
+    else one(s.l || 'Footing', s.d, s.z, int); });
+  const now = Math.floor(Date.now()/1000) - FIT_EPOCH;
+  def(0, 0, [[0,1,0x00],[1,2,0x84],[2,2,0x84],[3,4,0x8C],[4,4,0x86]]);
+  u8(0); u8(5); u16(255); u16(0); u32((Math.random()*0xFFFFFFF|0)+1); u32(now);
+  def(1, 26, [[8,32,0x07],[4,1,0x00],[5,4,0x8C],[6,2,0x84]]);
+  u8(1); str(W.name, 32); u8(1); u32(0x20); u16(steps.length); // sport 1 = course à pied
+  def(2, 27, [[254,2,0x84],[0,16,0x07],[1,1,0x00],[2,4,0x86],[3,1,0x00],[4,4,0x86],[5,4,0x86],[6,4,0x86],[7,1,0x00]]);
+  steps.forEach((st, i) => {
+    u8(2); u16(i);
+    if (st.kind === 'rep') { str('Repeter', 16); u8(6); u32(st.from); u8(2); u32(st.n); u32(0); u32(0); u8(0); return; }
+    str(st.name, 16); u8(0); u32(st.ms);
+    if (st.pace) { const v = 1000/st.pace; u8(0); u32(0); u32(Math.round(v*0.97*1000)); u32(Math.round(v*1.03*1000)); } // vitesse en mm/s
+    else if (st.hr) { u8(1); u32(4); u32(0); u32(0); } // zone cardio 4
+    else { u8(2); u32(0); u32(0); u32(0); }
+    u8(st.int);
+  });
+  const data = Uint8Array.from(bytes);
+  const hdr = [14, 0x20, ...[2132 & 0xFF, 2132 >> 8], ...[data.length & 0xFF, (data.length>>8)&0xFF, (data.length>>16)&0xFF, (data.length>>>24)&0xFF], 0x2E,0x46,0x49,0x54];
+  const hcrc = fitCrc(hdr); hdr.push(hcrc & 0xFF, hcrc >> 8);
+  const all = new Uint8Array(hdr.length + data.length + 2); all.set(hdr, 0); all.set(data, hdr.length);
+  const crc = fitCrc(all.subarray(0, hdr.length + data.length)); all[all.length-2] = crc & 0xFF; all[all.length-1] = crc >> 8;
+  return all;
+}
+// « Envoyer sur ma montre » : Intervals.icu (séances poussées vers la montre par sa synchro) si relié, sinon fichier .fit
+async function sendRunToWatch(x){
+  if (Cloud.icu?.connected) { try { const n = await Cloud.pushPlan(true); if (n !== false) { toast('Séances envoyées sur Intervals.icu : ta montre les reçoit à sa prochaine synchro'); return 'icu'; } } catch (e) { console.warn('icu', e); } }
+  download(`${x.date}_${ascii(triWorkout(x).name).replace(/[^A-Za-z0-9]+/g, '-')}.fit`, encodeRunWorkout(x));
+  toast('Fichier .fit téléchargé : copie-le dans Garmin/NewFiles de ta montre, ou importe-le dans Garmin Connect'); return 'fit';
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-runwatch]'); if (!b) return; const x = (S.triPlan || []).find(y => y.id === b.dataset.runwatch); if (x) sendRunToWatch(x); });
 function download(name, bytes, type='application/octet-stream'){
   const url = URL.createObjectURL(new Blob([bytes], { type }));
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
