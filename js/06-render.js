@@ -1728,7 +1728,7 @@ function qHTML(p, onboarding){
     <div class="grid2">
       <div><label class="f">Prénom</label><input type="text" name="name" value="${esc(p.name)}"></div>
       <div><label class="f">Sexe</label><select name="sex"><option value="M" ${p.sex==='M'?'selected':''}>Homme</option><option value="F" ${p.sex==='F'?'selected':''}>Femme</option></select></div>
-      <div><label class="f">Date de naissance</label><input type="date" name="birthDate" value="${p.birthDate || ''}">${!p.birthDate && p.age ? `<span class="tiny muted">${p.age} ans</span>` : ''}</div>
+      <div><label class="f">Date de naissance</label><input type="date" name="birthDate" value="${p.birthDate || ''}" max="${+todayISO().slice(0, 4) - MIN_AGE}${todayISO().slice(4)}">${!p.birthDate && p.age ? `<span class="tiny muted">${p.age} ans</span>` : ''}</div>
       <div><label class="f">Poids (kg)</label><input type="number" name="weightKg" step="0.1" min="35" max="160" value="${p.weightKg}" required></div>
       <div><label class="f">Taille (cm)</label><input type="number" name="heightCm" min="130" max="220" value="${p.heightCm}"></div>
       <div><label class="f">FC max (bpm)</label><input type="number" name="hrMax" min="140" max="230" value="${p.hrMax}" placeholder="ex. 188"></div>
@@ -1783,7 +1783,7 @@ function readForm(base){
   for (const k of ['weightKg','heightCm','ftp','hrMax','goalFtp','minSessions','ctl0','warmupMin','runVolumeKm']) if (fd.has(k)) p[k] = fd.get(k) === '' ? '' : +fd.get(k);
   if (fd.has('runLevel')) p.runLevel = fd.get('runLevel');
   if (fd.has('poolPerWeek')) p.swimAccess = { poolPerWeek: +fd.get('poolPerWeek') || 1, openPerWeek: +fd.get('openPerWeek') || 0, wetsuit: fd.get('wetsuit') === '1' };
-  if (fd.get('birthDate')) { p.birthDate = fd.get('birthDate'); p.age = ageFrom(p.birthDate); }
+  if (fd.get('birthDate') && !underAge({ birthDate: fd.get('birthDate') })) { p.birthDate = fd.get('birthDate'); p.age = ageFrom(p.birthDate); } // moins de 15 ans : date refusée, l'ancienne reste
   if (fd.has('eq_hr')) p.equip = { ...(p.equip || {}), ...(fd.has('eq_trainer') ? { trainer: fd.get('eq_trainer'), pm: fd.get('eq_pm') === '1' } : {}), hr: fd.get('eq_hr') === '1', device: fd.get('eq_device') }; // le sport change via SportSwitch
   if (fd.has('holidays')) { p.otherSports = !!fd.get('otherSports'); p.holidays = !!fd.get('holidays'); }
   f.querySelectorAll('.day[data-day]').forEach(el => { const d = +el.dataset.day; p.days[d].max = +el.querySelector('input').value || 60; });

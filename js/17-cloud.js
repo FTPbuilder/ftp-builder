@@ -441,12 +441,13 @@ const Cloud = (() => {
       <div class="tiny muted" style="text-align:center;margin:12px 0">ou par email</div>
       <label class="f" for="aEmail">Email</label><input type="text" id="aEmail" inputmode="email" autocomplete="email">
       <label class="f" for="aPass">Mot de passe (8 caractères min.)</label><input type="password" id="aPass" autocomplete="current-password" style="width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:42px">
+      <label class="row" style="gap:8px;align-items:center;margin-top:10px;cursor:pointer"><input type="checkbox" id="aAge" style="width:20px;height:20px;min-height:0"><span class="small">J'ai ${MIN_AGE} ans ou plus (obligatoire pour créer un compte)</span></label>
       <div class="row" style="margin-top:12px"><button class="btn primary" id="aIn">Se connecter</button><button class="btn" id="aUp">Créer un compte</button></div>
       <div id="aMsg" class="small" style="margin-top:10px"></div>`);
     const msg = t => $('#aMsg').textContent = t;
     $('#gBtn').onclick = signInGoogle;
     $('#aIn').onclick = async () => { const r = await signIn($('#aEmail').value, $('#aPass').value); if (r) msg(r); else { closeDlg(); toast('Connecté'); } };
-    $('#aUp').onclick = async () => { const r = await signUp($('#aEmail').value, $('#aPass').value); if (r === 'confirm') msg('Compte créé : clique sur le lien reçu par email pour l’activer.'); else if (r) msg(r); else { closeDlg(); toast('Compte créé'); } };
+    $('#aUp').onclick = async () => { if (!$('#aAge').checked) return msg(`${AGE_MSG} Coche la case pour confirmer ton âge.`); const r = await signUp($('#aEmail').value, $('#aPass').value); if (r === 'confirm') msg('Compte créé : clique sur le lien reçu par email pour l’activer.'); else if (r) msg(r); else { closeDlg(); toast('Compte créé'); } };
   }
   // connexion / inscription (page d'accueil et fenêtre Mon compte) : renvoient un message d'erreur, ou rien si c'est bon
   const AUTH_FR = { 'Invalid login credentials':'Email ou mot de passe incorrect.', 'User already registered':'Un compte existe déjà avec cet email : connecte-toi.', 'Email not confirmed':'Email pas encore confirmé : clique sur le lien reçu par email.' };
@@ -472,5 +473,5 @@ const Cloud = (() => {
     else if (a.dataset.feelact) feelDlg(a.dataset.feelact);
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && user()) pull().then(() => { render(); return importInbox(); }).then(n => { if (n) { render(); toast(`${n} sortie${n>1?'s':''} Strava importée${n>1?'s':''}`); } return autoIcu(); }); });
-  return { init, signIn, signUp, signInGoogle, history, get authKnown(){ return authKnown; }, schedulePush, accountHTML, importInbox, importExt, pushPlan, autoIcu, icuText, connectIcuOAuth, connectStrava, authDlg, get ready(){ return ready; }, get icu(){ return icu; }, get strava(){ return strava; }, get user(){ return user(); }, get sb(){ return sb; } };
+  return { init, signIn, signUp, signInGoogle, history, get authKnown(){ return authKnown; }, schedulePush, accountHTML, importInbox, importExt, pushPlan, autoIcu, icuText, connectIcuOAuth, connectStrava, authDlg, deleteDlg, get ready(){ return ready; }, get icu(){ return icu; }, get strava(){ return strava; }, get user(){ return user(); }, get sb(){ return sb; } };
 })();

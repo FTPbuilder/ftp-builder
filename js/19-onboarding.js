@@ -166,6 +166,10 @@ const Tour = (() => {
 // 3) branchements (Intervals.icu, Strava), puis visite guidée
 // En file:// (tests) la page d'accueil est sautée, sauf si localStorage.ftpb_gate = '1'.
 const ageFrom = b => { if (!b) return ''; const t = todayISO(), y = +t.slice(0, 4) - +b.slice(0, 4); return t.slice(5) < b.slice(5) ? y - 1 : y; };
+// âge minimum : 15 ans (majorité numérique en France, RGPD art. 8 et loi Informatique et Libertés art. 45) ; l'app traite des données de santé
+const MIN_AGE = 15;
+const underAge = p => { const a = p?.birthDate ? ageFrom(p.birthDate) : +p?.age; return a > 0 && a < MIN_AGE; };
+const AGE_MSG = `FTP Builder est réservé aux personnes de ${MIN_AGE} ans et plus.`;
 const Onboard = (() => {
   const KEY = 'ftpb_onb_draft';
   const STEPS_BY = { bike:['intro', 'toi', 'velo', 'semaine', 'objectif', 'courses'], tri:['intro', 'toi', 'velo', 'semaine', 'objectif', 'allures', 'courses'],
@@ -198,6 +202,7 @@ const Onboard = (() => {
         : `<div class="tr-grid">${FEATS.map(([i, b, t]) => `<div class="tr-card tr-feat"><span style="font-size:22px">${i}</span><b>${b}</b><span>${t}</span></div>`).join('')}</div>`}
       <div class="tr-card">
         <div class="seg" data-amode style="align-self:stretch;display:flex"><button type="button" class="${up ? 'on' : ''}" data-v="up" style="flex:1">Créer un compte</button><button type="button" class="${up ? '' : 'on'}" data-v="in" style="flex:1">J'ai un compte</button></div>
+        ${up ? `<label class="row" style="gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="lAge" style="width:20px;height:20px;min-height:0"><span class="small">J'ai ${MIN_AGE} ans ou plus</span></label>` : ''}
         <button class="btn" id="lGoogle" style="width:100%">Continuer avec Google</button>
         <div class="tiny muted" style="text-align:center">ou par email</div>
         <form id="lForm" style="display:flex;flex-direction:column;gap:6px" autocomplete="on">
@@ -213,9 +218,10 @@ const Onboard = (() => {
   }
   function bindLanding(app){
     app.querySelectorAll('[data-amode] button').forEach(b => b.onclick = () => { authMode = b.dataset.v; authMsg = ''; app.innerHTML = landingHTML(); bindLanding(app); });
-    $('#lGoogle').onclick = () => Cloud.signInGoogle();
     const msg = (t, ok) => { authMsg = t; const m = $('#lMsg'); if (m) { m.textContent = t; m.style.color = ok ? 'var(--ok)' : 'var(--bad)'; } };
-    $('#lForm').onsubmit = async e => { e.preventDefault(); const em = $('#lEmail').value, pw = $('#lPass').value; $('#lGo').disabled = true;
+    const ageOk = () => authMode !== 'up' || $('#lAge')?.checked || (msg(`${AGE_MSG} Coche la case pour confirmer ton âge.`), false); // création de compte seulement
+    $('#lGoogle').onclick = () => { if (ageOk()) Cloud.signInGoogle(); };
+    $('#lForm').onsubmit = async e => { e.preventDefault(); if (!ageOk()) return; const em = $('#lEmail').value, pw = $('#lPass').value; $('#lGo').disabled = true;
       const r = authMode === 'up' ? await Cloud.signUp(em, pw) : await Cloud.signIn(em, pw); $('#lGo') && ($('#lGo').disabled = false);
       if (r === 'confirm') msg('Compte créé : clique sur le lien reçu par email pour l’activer, puis reviens ici.', true); else if (r) msg(r); else authMsg = ''; };
   }
@@ -249,7 +255,7 @@ const Onboard = (() => {
       <div class="tr-card"><div class="grid2">
         ${fld('Prénom', `<input type="text" name="name" value="${esc(p.name || '')}" autocomplete="given-name">`, true)}
         ${fld('Sexe', seg('sex', [['M', 'Homme'], ['F', 'Femme']], p.sex), true)}
-        ${fld('Date de naissance', `<input type="date" name="birthDate" value="${p.birthDate || ''}" max="${addDays(todayISO(), -365*12)}">${!p.birthDate && p.age ? `<span class="tiny muted">${p.age} ans d'après ton Garmin</span>` : ''}`, true)}
+        ${fld('Date de naissance', `<input type="date" name="birthDate" value="${p.birthDate || ''}">${!p.birthDate && p.age ? `<span class="tiny muted">${p.age} ans d'après ton Garmin</span>` : ''}`, true)}
         ${fld('Poids (kg)', `<input type="number" name="weightKg" step="0.1" min="35" max="160" inputmode="decimal" value="${p.weightKg || ''}">`)}
         ${fld('Taille (cm)', `<input type="number" name="heightCm" min="130" max="220" inputmode="numeric" value="${p.heightCm || ''}">`)}
         ${fld('Sport privilégié', seg('sport', SPORTS, p.sport), true)}
@@ -388,7 +394,7 @@ const Onboard = (() => {
   }
   function check(){
     const p = draft(), s = steps()[step];
-    if (s === 'toi') { if (!p.birthDate && !p.age) return 'Indique ta date de naissance.'; if (!(+p.weightKg >= 35)) return 'Indique ton poids.'; }
+    if (s === 'toi') { if (!p.birthDate && !p.age) return 'Indique ta date de naissance.'; if (underAge(p)) return AGE_MSG; if (!(+p.weightKg >= 35)) return 'Indique ton poids.'; }
     if (s === 'velo' && p.ftpKnown && !(+p.ftp >= 80)) return 'Indique ta FTP (ou choisis « Non »).';
     if (s === 'course') {
       if (p.runBase === 'vma' && !(+p.vma >= 8 && +p.vma <= 26)) return 'Indique ta VMA (entre 8 et 26 km/h), ou choisis « Je ne sais pas ».';
@@ -467,7 +473,9 @@ const Onboard = (() => {
       const hrM = u.hrMaxBike || u.hrMax || z.hrMax; if (hrM) p.hrMax = hrM; if (z.ftp || s0.ftp) { p.ftp = z.ftp || s0.ftp; p.ftpKnown = true; }
       keep(); paint(app); Q('#prefillInfo').textContent = `Trouvé dans le fichier : ${[u.age && `${u.age} ans`, u.weightKg && `${u.weightKg} kg`, u.heightCm && `${u.heightCm} cm`, (z.ftp || s0.ftp) && `FTP ${z.ftp || s0.ftp} W`, hrM && `FC max ${hrM}`].filter(Boolean).join(' · ') || 'rien d’exploitable'}`;
     } catch (e) { toast(e.message); } });
-    f.onsubmit = e => { e.preventDefault(); read(); const m = check(); if (m) { if (steps()[step] === 'course' && runConflict(p)) paint(app); Q('#wzMsg').textContent = m; return; }
+    f.onsubmit = e => { e.preventDefault(); read(); const m = check(); if (m) { if (steps()[step] === 'course' && runConflict(p)) paint(app); Q('#wzMsg').textContent = m;
+        if (m === AGE_MSG && Cloud.user && !OVR) { Q('#wzMsg').insertAdjacentHTML('beforeend', ` Si tu t'es trompé de date, corrige-la. Sinon, tu peux supprimer le compte créé et ses données : <button type="button" class="btn sm danger" id="wzDel" style="margin-top:6px">Supprimer mon compte</button>`); Q('#wzDel').onclick = () => Cloud.deleteDlg(); }
+        return; }
       if (step < steps().length - 1 && steps()[step + 1] !== 'confirm') { step++; keep(); paint(app); return; }
       if (OVR) { step = OVR.length - 1; paint(app); return; }
       finish(draft()); };

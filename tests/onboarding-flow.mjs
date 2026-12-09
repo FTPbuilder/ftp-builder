@@ -21,7 +21,7 @@ async function page(init){
 // 1 · nouvel utilisateur : accueil → compte par email → questionnaire → tri → branchements → visite
 { const { pg, errs, ctx } = await page(() => localStorage.setItem('ftpb_gate', '1'));
   assert(await pg.locator('.land').count() === 1 && await pg.evaluate(() => document.querySelector('#tabs').classList.contains('hidden')), 'accueil : compte obligatoire, pas d\'onglets');
-  await pg.fill('#lEmail', 'a@b.c'); await pg.fill('#lPass', 'court'); await pg.click('#lGo'); await pg.waitForTimeout(200);
+  await pg.check('#lAge'); await pg.fill('#lEmail', 'a@b.c'); await pg.fill('#lPass', 'court'); await pg.click('#lGo'); await pg.waitForTimeout(200);
   assert(/8 caractères/.test(await pg.textContent('#lMsg')), 'mot de passe trop court refusé');
   await pg.fill('#lPass', 'bonmotdepasse'); await pg.click('#lGo');
   await pg.waitForSelector('.wiz #wzNext', { timeout: 10000 });
