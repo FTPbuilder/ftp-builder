@@ -15,6 +15,7 @@ function sessionDlg(id){
     ${profileBars(s.workoutId)}
     <div class="row small muted" style="margin:8px 0"><span class="num">${fmtDur(wDur(s.workoutId))}</span>·<span class="num">TSS ≈ ${wTSS(s.workoutId)}</span>·<span>FTP ${ftp()} W${adj()!==1?` (ajust. ${Math.round((adj()-1)*1000)/10} %)`:''}</span></div>
     ${adaptHTML('b', s)}
+    ${s.date === todayISO() && s.status === 'planned' && !s.swap ? formeAdviceHTML(formeAdvice(todayItems().filter(i => i.s === s)), 'card') : ''}
     ${s.swap ? '' : adjustHTML(s)}
     ${Ride.sessionHTML(s)}
     ${stepsTable(s.workoutId, sAdj(s))}

@@ -86,19 +86,26 @@ function formeAdvice(items = todayItems(), sc = Health.score()){
   const left = items.filter(i => !i.done), hard = left.filter(i => i.hard), hb = hard.find(i => i.s);
   const ad = left.find(i => i.s && (i.s.adj || (i.s.origWorkoutId && i.s.origWorkoutId !== i.s.workoutId)));
   if (ad) {
-    const s = ad.s, k = s.adj;
+    const s = ad.s, k = s.adj, mv = S.plan.find(x => x.movedFrom === s.id && x.status === 'planned');
     return { lvl:'done', v: sc?.v, title:'Séance du jour ajustée', attr: ad.attr,
-      text: k ? `Cibles ${k > 1 ? '+' : '−'}${Math.round(Math.abs(k-1)*100)} % sur « ${WORKOUTS[s.workoutId].name} ».` : `« ${WORKOUTS[s.origWorkoutId].name} » remplacée par « ${WORKOUTS[s.workoutId].name} ».`,
+      text: k ? `Cibles ${k > 1 ? '+' : '−'}${Math.round(Math.abs(k-1)*100)} % sur « ${WORKOUTS[s.workoutId].name} ».` : `« ${WORKOUTS[s.origWorkoutId].name} » remplacée par « ${WORKOUTS[s.workoutId].name} »${mv ? `, recasée ${fmtDate(mv.date)}` : ''}.`,
       btns: k ? `<button class="btn sm ghost" data-sadj="1" data-sid="${s.id}">Revenir aux cibles prévues</button>` : `<button class="btn sm ghost" data-sx="orig" data-sid="${s.id}">Revenir à la séance prévue</button>` };
   }
+  // « Je me sens à plat » (bouton d'Ajuster) : le ressenti prime sur l'indice, même sans données de forme
+  const flat = typeof flatToday === 'function' && flatToday();
+  if (flat) sc = { v: Math.min(sc?.v ?? 35, 35), level: 'bad', flat: true };
   if (!sc || !hard.length) return null;
-  const B = (attr, l) => `<button class="btn sm" ${attr}>${l}</button>`;
-  if (sc.v < 40) return { lvl:'bad', v: sc.v, title:`Énergie basse (${sc.v}) : récupère`, attr: hard[0].attr,
-    text:`Ton corps n'a pas récupéré : ${hb ? 'remplace la séance par une récup ou reporte-la' : 'fais-la en version facile (footing / nage souple)'}.`,
-    btns: hb ? B(`data-sx="rec" data-sid="${hb.s.id}"`, 'Récup à la place') + B(`data-sx="post" data-sid="${hb.s.id}"`, 'Reporter') : '' };
+  const B = (attr, l, cls = '') => `<button class="btn sm ${cls}" ${attr}>${l}</button>`;
+  const lib = hb ? B(`data-wlib="${hb.s.id}"`, '📚 Autre séance', 'ghost') : '';
+  if (sc.v < 25) return { lvl:'bad', v: sc.v, title: flat ? 'Tu te sens à plat : récupère' : `Énergie très basse (${sc.v}) : récupère`, attr: hard[0].attr,
+    text:`Ton corps n'a pas récupéré : ${hb ? 'récup active ou repos, la séance clé sera recasée plus tard' : 'fais-la en version facile (footing / nage souple)'}.`,
+    btns: hb ? B(`data-sx="rec" data-sid="${hb.s.id}"`, 'Récup à la place', 'primary') + B(`data-sx="post" data-sid="${hb.s.id}"`, 'Reporter') + lib : '' };
+  if (sc.v < 40) return { lvl:'bad', v: sc.v, title: flat ? 'Tu te sens à plat : garde du volume, sans intensité' : `Énergie basse (${sc.v}) : endurance plutôt qu'intensité`, attr: hard[0].attr,
+    text: hb ? `« ${WORKOUTS[hb.s.workoutId].name} » risque d'être ratée et de te fatiguer pour la suite. Une endurance garde le volume sans creuser la fatigue ; la séance clé est recasée plus tard.` : 'Fais-la en version facile (footing / nage souple).',
+    btns: hb ? B(`data-wpick="end_60" data-sid="${hb.s.id}"`, 'Endurance 1 h', 'primary') + B(`data-wpick="end_neuro" data-sid="${hb.s.id}"`, 'Endurance avec relances') + B(`data-sx="rec" data-sid="${hb.s.id}"`, 'Récup') + lib : '' };
   if (sc.v < 55) return { lvl:'warn', v: sc.v, title:`Énergie moyenne (${sc.v}) : lève le pied`, attr: hard[0].attr,
     text:'Garde la séance, mais vise un peu moins haut que prévu.',
-    btns: hb ? B(`data-sadj="0.95" data-sid="${hb.s.id}"`, 'Cibles −5 %') + (neighbor(hb.s.workoutId, -1) ? B(`data-sx="easier" data-sid="${hb.s.id}"`, 'Version plus facile') : '') : '' };
+    btns: hb ? B(`data-sadj="0.95" data-sid="${hb.s.id}"`, 'Cibles −5 %') + (neighbor(hb.s.workoutId, -1) ? B(`data-sx="easier" data-sid="${hb.s.id}"`, 'Version plus facile') : '') + lib : '' };
   if (sc.v >= 80) return { lvl:'ok', v: sc.v, title:`Énergie haute (${sc.v}) : feu vert`, attr: hard[0].attr,
     text:"Tu peux viser le haut des cibles si les jambes répondent à l'échauffement.",
     btns: hb ? B(`data-sadj="1.03" data-sid="${hb.s.id}"`, 'Cibles +3 %') : '' };

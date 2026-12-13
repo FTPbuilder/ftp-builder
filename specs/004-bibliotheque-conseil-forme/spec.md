@@ -2,7 +2,7 @@
 
 **Feature Branch**: `004-bibliotheque-conseil-forme` *(renuméroter si 004 est déjà pris)*
 **Created**: 2026-12-13
-**Status**: Draft
+**Status**: Implémentée (v0.66.0)
 **Input**: « Quand je ne peux pas faire une séance et que je veux la modifier, je veux ouvrir la bibliothèque des séances rangées par utilité (base / seuil / VO2max…). Et je veux une fenêtre de conseil en fonction de la forme : quand je n'ai aucun jus, l'app doit me proposer une endurance ou une endurance avec relances. »
 
 ## Clarifications

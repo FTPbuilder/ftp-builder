@@ -6,6 +6,7 @@ Projet piloté avec [GitHub Spec Kit](https://github.com/github/spec-kit) :
 - `.specify/memory/constitution.md` : principes du projet
 - `specs/001-ftp-builder/` : `spec.md`, `plan.md`, `research.md`, `data-model.md`, `tasks.md`
 - `specs/002-roule-avec-un-pote/` : invitations entre amis et rejeu au vélodrome (phase 1)
+- `specs/004-bibliotheque-conseil-forme/` : bibliothèque de séances par famille et conseil selon la forme (`js/14-adjust.js`)
 - Commandes dans Claude Code : `/speckit-clarify`, `/speckit-plan`, `/speckit-tasks`, `/speckit-implement`
 
 ## Lancer

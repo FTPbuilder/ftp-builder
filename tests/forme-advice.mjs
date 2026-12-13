@@ -34,7 +34,9 @@ await fa.locator('[data-sadj="1"]').tap(); await pg.waitForTimeout(200);
 assert(!(await pg.evaluate(id => S.plan.find(s => s.id === id).adj, sid)), 'retour aux cibles prévues');
 // énergie basse : récup proposée ; volet Programme : conseil en tête de la carte « Aujourd'hui », plus en double dans la séance
 await pg.evaluate(() => { window._sc = { v:30, level:'bad' }; render(); });
-assert(await pg.locator('.fadv.fa-home [data-sx="rec"]').count() === 1, 'énergie basse : « Récup à la place »');
+assert(await pg.locator('.fadv.fa-home [data-wpick="end_60"]').count() === 1 && await pg.locator('.fadv.fa-home [data-wpick="end_neuro"]').count() === 1, 'énergie basse : endurance ou endurance avec relances proposées');
+await pg.evaluate(() => { window._sc = { v:20, level:'bad' }; render(); });
+assert(await pg.locator('.fadv.fa-home [data-sx="rec"]').count() === 1, 'énergie très basse : « Récup à la place »');
 await pg.tap('.home [data-pane="prog"]'); await pg.waitForTimeout(300);
 assert(await pg.locator('#todayPane .today-card .fadv.fa-card').count() === 1, 'Programme : conseil dans la carte « Aujourd\'hui »');
 assert(await pg.locator('#todayPane .fadv').count() === 1, 'Programme : un seul conseil affiché');
