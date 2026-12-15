@@ -55,7 +55,8 @@ document.addEventListener('click', e => {
     const x = a.dataset.sx;
     if (x === 'easier' || x === 'harder' || x === 'rec') {
       const nw = x === 'rec' ? 'rec_45' : neighbor(s.workoutId, x === 'easier' ? -1 : 1); if (!nw) return;
-      replaceToast(replaceWorkout(s, nw));
+      // contrôle de pertinence (spec 005) : veille de test, 48 h, semaine allégée, forme basse
+      return SessionCheck.guard(s, nw, () => { replaceToast(replaceWorkout(s, nw)); save(); render(); if (inDlg) sessionDlg(s.id); });
     } else if (x === 'orig') { replaceWorkout(s, s.origWorkoutId); toast('Séance prévue rétablie'); }
     else if (x === 'post') { const r = postpone(s); if (!r.ok) { toast('Pas de créneau libre dans les 3 jours : choisis une date dans le détail de la séance'); if (!inDlg) sessionDlg(s.id); return; } toast(`Séance reportée au ${fmtDate(r.to)}`); }
   }
@@ -72,8 +73,8 @@ function famList(t){ const L = LADDER[t] || ALT[t] || []; return Object.keys(WOR
 function wlibDlg(sid, fam = 'all'){
   const s = S.plan.find(x => x.id === sid); if (!s) return;
   const chip = (k, l) => `<button type="button" class="${fam === k ? 'on' : ''}" data-wlib="${sid}" data-wfam="${k}">${l}</button>`;
-  const row = w => { const ms = mainStep(w) || flat(WORKOUTS[w].steps).reduce((a, b) => b.d > a.d ? b : a), cur = w === s.workoutId;
-    return `<div class="wl-row"><div class="wl-prof">${profileBars(w)}</div><div class="wl-m"><b>${esc(WORKOUTS[w].name)}</b><span class="tiny muted">${fmtDur(wDur(w))} · TSS ${wTSS(w)}${ms ? ` · ${watts(ms.p)} W` : ''}</span></div>
+  const row = w => { const ms = mainStep(w) || flat(WORKOUTS[w].steps).reduce((a, b) => b.d > a.d ? b : a), cur = w === s.workoutId, g = cur ? null : SessionCheck.rules(s, w);
+    return `<div class="wl-row"><div class="wl-prof">${profileBars(w)}</div><div class="wl-m"><b>${esc(WORKOUTS[w].name)}</b><span class="tiny muted">${fmtDur(wDur(w))} · TSS ${wTSS(w)}${ms ? ` · ${watts(ms.p)} W` : ''}</span>${g && g.verdict !== 'ok' ? `<span class="tiny wl-warn ${g.verdict}">${g.verdict === 'block' ? '⛔' : '⚠️'} ${esc(g.tags.join(' · '))}</span>` : ''}</div>
       ${cur ? '<span class="tiny muted">Prévue</span>' : `<button class="btn sm" data-wpick="${w}" data-sid="${sid}">Choisir</button>`}</div>`; };
   const fams = WLIB_FAM.filter(([t]) => (fam === 'all' || fam === t) && famList(t).length);
   openDlg(`<h2 style="margin:0 0 4px">Bibliothèque de séances</h2><p class="muted small" style="margin:0 0 10px">Remplace « ${esc(WORKOUTS[s.workoutId].name)} » · ${fmtDate(s.date)}</p>
@@ -104,9 +105,8 @@ document.addEventListener('click', e => {
   if (l) { e.stopPropagation(); wlibDlg(l.dataset.wlib, l.dataset.wfam || 'all'); return; }
   if (p) {
     e.stopPropagation(); const s = S.plan.find(x => x.id === p.dataset.sid); if (!s) return;
-    const fromLib = !!p.closest('.wl-row');
-    replaceToast(replaceWorkout(s, p.dataset.wpick)); save(); render();
-    if (fromLib || p.closest('#dlg')) sessionDlg(s.id);
+    const fromLib = !!p.closest('.wl-row'), inDlg = fromLib || !!p.closest('#dlg'), w = p.dataset.wpick;
+    SessionCheck.guard(s, w, () => { replaceToast(replaceWorkout(s, w)); save(); render(); if (inDlg) sessionDlg(s.id); });
     return;
   }
   if (f) { e.stopPropagation(); (S.settings ||= {}).flatDay = todayISO(); save(); render(); if (f.closest('#dlg')) sessionDlg(f.dataset.flat); toast('Compris : conseil du jour mis à jour'); }

@@ -23,7 +23,13 @@ const Health = (() => {
     if (ns && !ns.error) H.samples = ns.data;
     promoteBikes();
     H.token = t.data && t.data.length ? { last: t.data[0].last_used_at } : null;
+    H.loadedAt = Date.now();
     persist();
+  }
+  // fraîcheur des données de forme : quand ont-elles été relues, et de quand datent la dernière nuit et la dernière VFC / FC repos
+  function freshness(){
+    const last = m => H.daily.filter(x => x.metric === m).reduce((a, x) => x.day > a ? x.day : a, '') || null;
+    return { loadedAt: H.loadedAt || 0, lastSleep: H.sleep.reduce((a, x) => x.night > a ? x.night : a, '') || null, lastHrv: last('hrv'), lastRhr: last('rhr') };
   }
   // séries utilitaires
   const series = m => H.daily.filter(x => x.metric === m).map(x => [x.day, x.value]);
@@ -263,7 +269,7 @@ const Health = (() => {
     }
     return out;
   }
-  return { load, todayCard, progressCards, otherSportsHTML, settingsHTML, extraWorkouts, readiness, exerciseLoad, score, trend, promoteBikes, bikeIndoor, sportOf, get H(){ return H; }, persist };
+  return { load, freshness, todayCard, progressCards, otherSportsHTML, settingsHTML, extraWorkouts, readiness, exerciseLoad, score, trend, promoteBikes, bikeIndoor, sportOf, get H(){ return H; }, persist };
 })();
 
 // ressenti a posteriori (activité importée ou correction) : pré-rempli, verdict affiché à l'enregistrement
