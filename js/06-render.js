@@ -87,9 +87,18 @@ function formeAdvice(items = todayItems(), sc = Health.score()){
   const ad = left.find(i => i.s && (i.s.adj || (i.s.origWorkoutId && i.s.origWorkoutId !== i.s.workoutId)));
   if (ad) {
     const s = ad.s, k = s.adj, mv = S.plan.find(x => x.movedFrom === s.id && x.status === 'planned');
+    const what = k ? `Cibles ${k > 1 ? '+' : '−'}${Math.round(Math.abs(k-1)*100)} % sur « ${WORKOUTS[s.workoutId].name} ».` : `« ${WORKOUTS[s.origWorkoutId].name} » remplacée par « ${WORKOUTS[s.workoutId].name} »${mv ? `, recasée ${fmtDate(mv.date)}` : ''}.`;
+    const back = (cls = 'ghost') => k ? `<button class="btn sm ${cls}" data-sadj="1" data-sid="${s.id}">Revenir aux cibles prévues</button>` : `<button class="btn sm ${cls}" data-sx="orig" data-sid="${s.id}">Revenir à la séance prévue</button>`;
+    // contrôle de pertinence (spec 005) : règles d'abord, puis avis du coach IA sur des données relues
+    const g = SessionCheck.rules(s, s.workoutId);
+    if (g.verdict !== 'ok') return { lvl: g.verdict === 'block' ? 'bad' : 'warn', v: sc?.v, title:'Séance du jour à revoir', attr: ad.attr, text: `${what} ${g.reasons.join(' ')}`, btns: back('primary') };
+    SessionCheck.maybeReview(s);
+    const ai = SessionCheck.aiFor(s), noForme = ai && ai.verdict !== 'pending' && !ai.forme ? ' (sans données de forme de la nuit)' : '';
+    if (ai?.verdict === 'warn') return { lvl:'warn', v: sc?.v, title:'Le coach a un doute', attr: ad.attr, text: `${what} Coach${noForme} : ${ai.raison}`,
+      btns: back('primary') + (ai.alt && ai.alt !== s.workoutId && ai.alt !== s.origWorkoutId ? `<button class="btn sm" data-wpick="${ai.alt}" data-sid="${s.id}">${esc(WORKOUTS[ai.alt].name)}</button>` : '') };
     return { lvl:'done', v: sc?.v, title:'Séance du jour ajustée', attr: ad.attr,
-      text: k ? `Cibles ${k > 1 ? '+' : '−'}${Math.round(Math.abs(k-1)*100)} % sur « ${WORKOUTS[s.workoutId].name} ».` : `« ${WORKOUTS[s.origWorkoutId].name} » remplacée par « ${WORKOUTS[s.workoutId].name} »${mv ? `, recasée ${fmtDate(mv.date)}` : ''}.`,
-      btns: k ? `<button class="btn sm ghost" data-sadj="1" data-sid="${s.id}">Revenir aux cibles prévues</button>` : `<button class="btn sm ghost" data-sx="orig" data-sid="${s.id}">Revenir à la séance prévue</button>` };
+      text: what + (ai?.verdict === 'ok' ? ` ✓ Vérifiée par le coach${noForme}${ai.raison ? ` : ${ai.raison}` : '.'}` : ai?.verdict === 'pending' ? ' Vérification par le coach…' : ''),
+      btns: back() };
   }
   // « Je me sens à plat » (bouton d'Ajuster) : le ressenti prime sur l'indice, même sans données de forme
   const flat = typeof flatToday === 'function' && flatToday();
