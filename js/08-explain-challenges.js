@@ -143,7 +143,9 @@ function chEditDlg(id){
     <details style="margin-top:14px"><summary class="small" style="cursor:pointer;font-weight:600">Corriger ou modifier l'objectif</summary>
       <div class="grid2"><div><label class="f" for="chT">Objectif (${c.unit==='min'?'minutes':'répétitions'})</label><input type="number" id="chT" value="${c.target}"></div><div><label class="f" for="chE">Échéance</label><input type="date" id="chE" value="${c.end}"></div></div>
       <label class="f" for="chD">Total d'un jour (0 pour l'effacer)</label><div class="row"><input type="date" id="chD" value="${t}" style="flex:1"><input type="text" inputmode="decimal" id="chV" placeholder="total du jour" style="width:120px"><button class="btn" id="chSet">Appliquer</button></div>
-      <div class="row" style="margin-top:12px"><button class="btn primary" id="chSave">Enregistrer l'objectif</button></div></details>`);
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="chSave">Enregistrer l'objectif</button></div></details>
+    ${chActionsHTML(c)}`);
+  chBindActions(c);
   $('#chMore') && ($('#chMore').onclick = () => { chShowAll = true; chEditDlg(id); });
   $('#chSet').onclick = () => { const d = $('#chD').value, v = parseFloat(String($('#chV').value).replace(',','.')); if (!d || isNaN(v)) return toast('Date et valeur');
     const before = c.entries[d] || 0; if (v <= 0) delete c.entries[d]; else c.entries[d] = v;
@@ -152,10 +154,59 @@ function chEditDlg(id){
   $('#chSave').onclick = () => { const tv = +$('#chT').value; if (tv > 0) c.target = tv; if ($('#chE').value) c.end = $('#chE').value; save(); closeDlg(); render(); };
 }
 let chShowAll = false;
+/* --- arrêter, remettre à zéro, relancer, supprimer, créer un défi --- */
+const chBase = id => String(id).split('~')[0]; // « chaise~1734600000000 » → « chaise » (couleur, origine du défi)
+const chNewId = base => `${chBase(base)}~${Date.now()}`; // nouvel id : la synchro ne recolle pas l'ancien journal sur le défi remis à zéro
+const chDurDays = c => Math.max(diffDays(c.start, c.end), 7);
+function chActionsHTML(c){
+  if (c.shared) return `<p class="tiny muted" style="margin-top:14px">Défi entre amis : pour le quitter, ouvre le menu ⋯ du défi dans « Défis partagés ».</p>`;
+  if (c.archived) return `<div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn" id="chRestart">↻ Relancer ce défi</button><button class="btn ghost danger" id="chDel">Supprimer définitivement</button></div>`;
+  return `<div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn" id="chStop">⏹ Arrêter le défi</button><button class="btn ghost danger" id="chReset">↺ Remettre à zéro</button></div>
+    <p class="tiny muted" style="margin:6px 0 0">Arrêter : le défi passe dans « Défis archivés » avec son historique. Remettre à zéro : tout est effacé et le défi repart d'aujourd'hui.</p>`;
+}
+function chBindActions(c){
+  const on = (sel, f) => { const b = $(sel); if (b) b.onclick = f; };
+  const fresh = () => { const t = todayISO(), n = { ...c, id: chNewId(c.id), start: t, end: addDays(t, chDurDays(c)), entries: {}, log: [] }; delete n.archived; return n; };
+  on('#chStop', () => { if (!confirm(`Arrêter « ${c.name} » ? Il passe dans les défis archivés, avec tout ce que tu as fait.`)) return;
+    c.archived = todayISO(); if (DSEL === c.id) DSEL = null; save(); closeDlg(); render(); toast('Défi arrêté'); });
+  on('#chReset', () => { const n = Object.values(c.entries).filter(v => v > 0).length;
+    if (!confirm(`Remettre « ${c.name} » à zéro ?${n ? ` Tes ${n} jour${n > 1 ? 's' : ''} de saisie seront effacés.` : ''} Même objectif, nouveau départ aujourd'hui.`)) return;
+    const x = fresh(); S.challenges.splice(S.challenges.indexOf(c), 1, x); DSEL = x.id; save(); closeDlg(); render(); toast('Défi remis à zéro'); });
+  on('#chRestart', () => { const x = fresh(); S.challenges.push(x); DSEL = x.id; save(); closeDlg(); render(); toast(`« ${c.name} » relancé jusqu'au ${fmtShort(x.end)}`); });
+  on('#chDel', () => { if (!confirm(`Supprimer définitivement « ${c.name} » et son historique ?`)) return;
+    S.challenges.splice(S.challenges.indexOf(c), 1); save(); closeDlg(); render(); toast('Défi supprimé'); });
+}
+const CH_PRESETS = [
+  { k:'chaise', name:'Chaise', unit:'min', target:300, step:[1,2,5] },
+  { k:'gainage', name:'Gainage', unit:'min', target:300, step:[1,2,5] },
+  { k:'fentes', name:'Fentes', unit:'reps', target:3000, step:[10,20,50] },
+  { k:'bulgares', name:'Squats bulgares', unit:'reps', target:2500, step:[16,32,64] },
+  { k:'pompes', name:'Pompes', unit:'reps', target:2000, step:[10,20,50] },
+  { k:'perso', name:'', unit:'reps', target:1000, step:[10,20,50] },
+];
+function newChDlg(k = 'chaise'){
+  const p = CH_PRESETS.find(x => x.k === k) || CH_PRESETS[0];
+  openDlg(`<h2>Nouveau défi</h2><p class="small muted" style="margin:0 0 10px">Un objectif à cumuler d'ici l'échéance : l'app te donne le rythme du jour et ton avance ou ton retard.</p>
+    <div class="seg" style="flex-wrap:wrap;margin-bottom:10px">${CH_PRESETS.map(x => `<button type="button" data-chpreset="${x.k}" class="${x.k === p.k ? 'on' : ''}">${x.name || 'Personnalisé'}</button>`).join('')}</div>
+    <label class="f" for="chNName">Nom</label><input type="text" id="chNName" maxlength="40" value="${esc(p.name)}" placeholder="ex. Abdos, corde à sauter…">
+    <div class="grid2"><div><label class="f" for="chNUnit">Compté en</label><select id="chNUnit"><option value="reps"${p.unit === 'reps' ? ' selected' : ''}>répétitions</option><option value="min"${p.unit === 'min' ? ' selected' : ''}>minutes</option></select></div>
+      <div><label class="f" for="chNTarget">Objectif total</label><input type="number" id="chNTarget" min="1" value="${p.target}"></div></div>
+    <label class="f" for="chNDur">Durée</label><select id="chNDur">${[1,2,3,4,6].map(m => `<option value="${m}"${m === 4 ? ' selected' : ''}>${m} mois</option>`).join('')}</select>
+    <div class="row" style="margin-top:14px"><button class="btn primary" id="chNGo">Lancer le défi</button></div>`);
+  $('#chNGo').onclick = () => {
+    const name = $('#chNName').value.trim(), unit = $('#chNUnit').value, target = +$('#chNTarget').value, t = todayISO();
+    if (name.length < 2) return toast('Donne un nom au défi'); if (!(target > 0)) return toast('Indique un objectif');
+    const step = unit === p.unit ? p.step : unit === 'min' ? [1,2,5] : [10,20,50];
+    const c = { id: chNewId(p.k), name, unit, target, step, start: t, end: addDays(t, Math.round(+$('#chNDur').value*30.4)), entries: {} };
+    challenges().push(c); DSEL = c.id; save(); closeDlg(); render(); toast(`Défi « ${name} » lancé 💪`);
+  };
+}
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-chadd]');
   if (a) { const id = a.dataset.chadd; const v = a.dataset.v ? +a.dataset.v : parseFloat(String($('#chIn-'+id).value).replace(',','.')); chAdd(id, v); return; }
   const ed = e.target.closest('[data-chedit]'); if (ed) chEditDlg(ed.dataset.chedit);
+  if (e.target.closest('[data-chnew]')) newChDlg();
+  const pr = e.target.closest('[data-chpreset]'); if (pr) newChDlg(pr.dataset.chpreset);
   const ti = e.target.closest('[data-toggleindoor]'); if (ti) { const a = S.activities.find(x => x.id === ti.dataset.toggleindoor); if (a) { a.indoor = !isIndoor(a); a.cat = a.indoor ? 'ht' : 'out'; save(); activityDlg(a.id); render(); } }
 });
 
@@ -170,7 +221,7 @@ function challengesHTML(){
     const left = Math.max(c.target - done, 0), daysLeft = Math.max(diffDays(t, c.end) + 1, 1);
     const perDay = left / daysLeft, today = c.entries[t] || 0;
     const stCol = ahead >= 0 ? 'var(--ok)' : ahead > -c.target*0.03 ? 'var(--warn)' : 'var(--bad)';
-    return { id:c.id, tint: CH_TINT[c.id] || (c.shared ? 'var(--h-prog2)' : 'var(--accent)'),
+    return { id:c.id, tint: CH_TINT[chBase(c.id)] || (c.shared ? 'var(--h-prog2)' : 'var(--accent)'),
       head:(open) => `<div class="row between${open ? ' chhead' : ''}"${open ? ` data-chedit="${c.id}" role="button" tabindex="0" title="Voir le détail"` : ''}><b>${esc(c.name)}${c.shared ? ' <span class="chip tiny">entre amis</span>' : ''} <span class="muted" style="font-weight:400">›</span></b><span class="num small"><b>${fmtCh(c, done)}</b> / ${fmtCh(c, c.target)} · ${Math.floor(pct)} %</span></div>
         <div class="bar" style="margin:8px 0;position:relative"><i style="width:${pct}%"></i><span title="Rythme prévu" style="position:absolute;top:-3px;bottom:-3px;left:${clamp(expected/c.target*100,0,100)}%;width:2px;background:var(--text);opacity:.5"></span></div>`,
       body:`<div class="tiny muted">Aujourd'hui : <b style="color:var(--text)">${fmtCh(c, today)}</b> · objectif du jour ~${fmtCh(c, perDay)} · <span style="color:${stCol}">${ahead >= 0 ? `${fmtCh(c, ahead)} d'avance` : `${fmtCh(c, -ahead)} de retard`}</span></div>
@@ -181,8 +232,9 @@ function challengesHTML(){
   });
   cards.push(Mobility.card());
   if (!cards.some(x => x.id === DSEL)) DSEL = cards[0].id;
-  return `<div class="card"><div class="row between"><h2>Mes défis</h2><span class="muted small">jusqu'au ${fmtShort(act[0]?.end || todayISO())}</span></div>
-    <div class="dstack">${cards.map(x => { const open = x.id === DSEL;
+  return `<div class="card"><div class="row between" style="align-items:center"><h2 style="margin:0">Mes défis</h2><button class="btn sm primary" data-chnew>+ Nouveau défi</button></div>
+    ${act.length ? '' : '<p class="small muted" style="margin:8px 0 0">Aucun défi en cours : lance-en un avec « + Nouveau défi ».</p>'}
+    <div class="dstack" style="margin-top:10px">${cards.map(x => { const open = x.id === DSEL;
       return `<div class="dcard${open ? ' open' : ' shut'}" style="--tint:${x.tint}"${open ? '' : ` data-dsel="${x.id}" role="button" tabindex="0" aria-label="Ouvrir ${x.id}"`}>${x.head(open)}${open ? `<div class="dbody">${x.body}</div>` : ''}</div>`; }).join('')}</div></div>` + archivedChallengesHTML();
 }
 document.addEventListener('click', e => { const s = e.target.closest('[data-dsel]'); if (s) { DSEL = s.dataset.dsel; render(); } });
