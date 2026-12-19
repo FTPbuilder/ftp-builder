@@ -114,11 +114,23 @@ function archivedChallengesHTML(){
   if (!arch.length) return '';
   return `<div class="card"><h2>Défis archivés</h2>${arch.map(c => `<div class="hist" data-chedit="${c.id}" role="button" tabindex="0" style="cursor:pointer"><div style="flex:1"><b>${esc(c.name)}</b><div class="tiny muted">Du ${fmtShort(c.start)} au ${fmtShort(c.archived)} · ${Object.values(c.entries).filter(v => v > 0).length} jours actifs</div></div><span class="chip num">${fmtCh(c, chTotal(c))} ${c.unit === 'min' ? '' : CH_UNIT[c.unit] || ''}</span></div>`).join('')}</div>`;
 }
+// défis jumeaux : deux défis du même exercice en cours (ex. « Chaise » perso et « Défi chaise » entre amis) reçoivent les mêmes saisies
+const CH_KW = [[/bulgare/, 'bulgares'], [/chaise/, 'chaise'], [/gainage|planche/, 'gainage'], [/fente/, 'fentes'], [/pompe/, 'pompes'], [/squat/, 'squats']];
+const chNorm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+function chKind(c){ const n = chNorm(c.name), base = String(c.id).split('~')[0];
+  for (const [re, k] of CH_KW) if (re.test(n) || base === k) return k;
+  return 'n:' + n; }
+const chTwins = (c, d = todayISO()) => activeChallenges().filter(x => x !== c && !x.noLink && x.unit === c.unit && chKind(x) === chKind(c) && d >= x.start && d <= x.end);
+function chPut(c, d, v, extra = {}){ // ajoute v (peut être négatif) au jour d
+  const n = +(((c.entries[d] || 0) + v)).toFixed(2); if (n > 0) c.entries[d] = n; else delete c.entries[d];
+  (c.log ||= []).push({ ts: extra.ts || Date.now(), v: +v.toFixed(2), ...extra });
+}
 function chAdd(id, v){
   const c = challenges().find(x => x.id === id); if (!c || !(v > 0)) return toast('Indique un nombre');
-  const t = todayISO(); c.entries[t] = +((c.entries[t] || 0) + v).toFixed(2);
-  (c.log ||= []).push({ ts: Date.now(), v }); // journal horodaté : qui voit « +50 à 12:51 »
-  save(); render(); toast(`+${fmtCh(c, v)} ${CH_UNIT[c.unit] || c.unit} 💪`);
+  const t = todayISO(), ts = Date.now(), tw = c.noLink ? [] : chTwins(c, t);
+  chPut(c, t, v, { ts }); // journal horodaté : qui voit « +50 à 12:51 »
+  for (const x of tw) chPut(x, t, v, { ts, from: c.id });
+  save(); render(); toast(`+${fmtCh(c, v)} ${CH_UNIT[c.unit] || c.unit} 💪${tw.length ? ` · aussi dans ${tw.map(x => `« ${x.name} »`).join(', ')}` : ''}`);
 }
 // détail d'un défi : chiffres clés, 30 derniers jours, journal jour par jour avec l'heure de chaque ajout, corrections
 function chEditDlg(id){
@@ -144,13 +156,15 @@ function chEditDlg(id){
       <div class="grid2"><div><label class="f" for="chT">Objectif (${c.unit==='min'?'minutes':'répétitions'})</label><input type="number" id="chT" value="${c.target}"></div><div><label class="f" for="chE">Échéance</label><input type="date" id="chE" value="${c.end}"></div></div>
       <label class="f" for="chD">Total d'un jour (0 pour l'effacer)</label><div class="row"><input type="date" id="chD" value="${t}" style="flex:1"><input type="text" inputmode="decimal" id="chV" placeholder="total du jour" style="width:120px"><button class="btn" id="chSet">Appliquer</button></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" id="chSave">Enregistrer l'objectif</button></div></details>
-    ${chActionsHTML(c)}`);
+    ${chLinkHTML(c)}${chActionsHTML(c)}`);
   chBindActions(c);
   $('#chMore') && ($('#chMore').onclick = () => { chShowAll = true; chEditDlg(id); });
   $('#chSet').onclick = () => { const d = $('#chD').value, v = parseFloat(String($('#chV').value).replace(',','.')); if (!d || isNaN(v)) return toast('Date et valeur');
-    const before = c.entries[d] || 0; if (v <= 0) delete c.entries[d]; else c.entries[d] = v;
-    if (v - before) (c.log ||= []).push({ ts: Date.parse(d + 'T12:00:00') || Date.now(), v: +(Math.max(v, 0) - before).toFixed(2), fix: true });
+    const before = c.entries[d] || 0, delta = +(Math.max(v, 0) - before).toFixed(2); if (!delta) return;
+    const ts = Date.parse(d + 'T12:00:00') || Date.now();
+    chPut(c, d, delta, { ts, fix: true }); if (!c.noLink) for (const x of chTwins(c, d)) chPut(x, d, delta, { ts, fix: true, from: c.id });
     save(); chEditDlg(id); render(); };
+  const lk = $('#chLink'); if (lk) lk.onchange = () => { if (lk.checked) delete c.noLink; else c.noLink = true; save(); render(); toast(lk.checked ? 'Saisies partagées avec les défis jumeaux' : 'Ce défi garde ses saisies pour lui'); };
   $('#chSave').onclick = () => { const tv = +$('#chT').value; if (tv > 0) c.target = tv; if ($('#chE').value) c.end = $('#chE').value; save(); closeDlg(); render(); };
 }
 let chShowAll = false;
@@ -158,6 +172,13 @@ let chShowAll = false;
 const chBase = id => String(id).split('~')[0]; // « chaise~1734600000000 » → « chaise » (couleur, origine du défi)
 const chNewId = base => `${chBase(base)}~${Date.now()}`; // nouvel id : la synchro ne recolle pas l'ancien journal sur le défi remis à zéro
 const chDurDays = c => Math.max(diffDays(c.start, c.end), 7);
+function chLinkHTML(c){
+  if (c.archived) return '';
+  const tw = activeChallenges().filter(x => x !== c && x.unit === c.unit && chKind(x) === chKind(c));
+  if (!tw.length) return '';
+  return `<label class="row" style="gap:8px;align-items:flex-start;margin-top:14px;flex-wrap:nowrap"><input type="checkbox" id="chLink"${c.noLink ? '' : ' checked'} style="width:auto;min-height:0;margin-top:3px">
+    <span class="small">Ajouter aussi mes saisies dans ${tw.map(x => `« ${esc(x.name)} »`).join(', ')}<span class="tiny muted" style="display:block">Une seule saisie compte pour les deux défis (à partir de maintenant).</span></span></label>`;
+}
 function chActionsHTML(c){
   if (c.shared) return `<p class="tiny muted" style="margin-top:14px">Défi entre amis : pour le quitter, ouvre le menu ⋯ du défi dans « Défis partagés ».</p>`;
   if (c.archived) return `<div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn" id="chRestart">↻ Relancer ce défi</button><button class="btn ghost danger" id="chDel">Supprimer définitivement</button></div>`;
