@@ -155,7 +155,7 @@ function showLogResult(){
     a.planId = pid; a.countAsSession = !pid && a.durationS >= 1800;
     if (pid) { const pl = S.plan.find(s=>s.id===pid); if (pl.activityId && pl.activityId !== a.id) { const old = S.activities.find(x=>x.id===pl.activityId); if (old) old.planId = null; } pl.status = 'done'; pl.activityId = a.id; }
     const acc = $('#lAcceptFtp');
-    if (acc && acc.checked) { const v = +$('#lFtpVal').value; if (v) { S.ftpHistory.push({ date: a.date, ftp: v, source:'test', protocol: S.plan.find(s=>s.id===pid)?.workoutId }); S.ftpHistory.sort((x,y)=>x.date.localeCompare(y.date)); S.profile.ftp = S.ftpHistory[S.ftpHistory.length-1].ftp; S.profile.intensityAdj = 1; } }
+    if (acc && acc.checked) { const v = +$('#lFtpVal').value; if (v) { S.ftpHistory.push({ date: a.date, ftp: v, source:'test', protocol: S.plan.find(s=>s.id===pid)?.workoutId, actId: a.id }); a.testDone = true; S.ftpHistory.sort((x,y)=>x.date.localeCompare(y.date)); S.profile.ftp = S.ftpHistory[S.ftpHistory.length-1].ftp; S.profile.intensityAdj = 1; } }
     computeLoad(a);
     S.activities.push(a); save();
     const cal = acc && acc.checked ? Levels.calibrate('test') : null; // nouvelle FTP : on recale les séances à venir sur les niveaux
@@ -171,6 +171,16 @@ function actKpis(a){
     ['D+',a.elevM!=null?`${a.elevM}<small> m</small>`:'—'],['FC moy.',a.avgHr??'—'],['FC max',a.maxHr??'—'],['TSS',a.tss??'—']];
   if (a.hasPower) k.push(['NP',a.np?a.np+' W':'—'],['P. moy.',a.avgPower?a.avgPower+' W':'—'],['IF',a.if??'—'],['Cadence',a.avgCad??'—']);
   return k;
+}
+// test FTP rattaché à une séance importée (Strava, Intervals…) : le résultat et le choix de l'adopter
+function testBoxHTML(a, pl){
+  const r = testResult(a, pl); if (!r) return '';
+  const calc = r.ramp ? `meilleure minute ${r.base} W × 0,75` : `meilleur 20 min ${r.base} W × 0,95`;
+  if (testHandled(a)) { const h = (S.ftpHistory || []).find(x => x.actId === a.id); return `<div class="note" style="margin:10px 0"><b>Test FTP :</b> ${calc} = <b class="num">${r.ftp} W</b>${h ? ` · adoptée (${h.ftp} W)` : ' · non adoptée'}</div>`; }
+  const d = r.ftp - (S.profile.ftp || 0);
+  return `<div class="note ok" style="margin:10px 0"><b>Test FTP :</b> ${calc} = <b class="num">${r.ftp} W</b> (${(r.ftp/S.profile.weightKg).toFixed(2)} W/kg) · ${d >= 0 ? '+' : '−'}${Math.abs(d)} W par rapport à ta FTP actuelle (${S.profile.ftp} W).
+    <div class="row" style="margin-top:8px;gap:8px"><input type="number" id="tFtpVal" value="${r.ftp}" aria-label="FTP à adopter" style="width:90px;min-height:32px;padding:4px 8px"><button class="btn sm primary" id="tAdopt">Adopter comme FTP</button><button class="btn sm ghost" id="tKeep">Garder ${S.profile.ftp} W</button></div>
+    <p class="tiny muted" style="margin:6px 0 0">Adopter recalcule toutes les cibles des séances à venir.</p></div>`;
 }
 // corriger une activité : infos, type, rattachement au plan (une correction n'est jamais défaite par l'app)
 function editActDlg(id){
@@ -217,11 +227,15 @@ function activityDlg(id){
     <div class="grid4" style="margin:8px 0">${actKpis(a).map(([l,v])=>`<div class="kpi"><div class="v num" style="font-size:22px">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
     ${a.best?`<div class="small muted">Records : ${[['5 s',a.best.s5],['1 min',a.best.m1],['5 min',a.best.m5],['20 min',a.best.m20]].filter(x=>x[1]).map(([l,v])=>`<b class="num" style="color:var(--text)">${v} W</b> ${l}`).join(' · ')}</div>`:''}
     ${ActChart.html(a)}
-    ${pl ? evalHTML(a, pl) : ''}
+    ${pl ? testBoxHTML(a, pl) : ''}${pl ? evalHTML(a, pl) : ''}
     <p class="small">${fe.rpe?`RPE <b>${fe.rpe}</b>`:'Pas de ressenti'}${fe.legs?` · jambes ${fe.legs}/5`:''}${fe.breath?` · souffle ${fe.breath}/5`:''}${fe.motivation?` · motivation ${fe.motivation}/5`:''}${fe.sleep?` · ${fe.sleep} h de sommeil`:''}</p>
     ${fe.note?`<p class="small muted">« ${esc(fe.note)} »</p>`:''}
     <div class="row" style="margin-top:12px"><button class="btn sm" id="editAct">Modifier</button><button class="btn sm" data-feelact="${a.id}">${fe.rpe ? 'Modifier mon ressenti' : 'Ajouter mon ressenti'}</button><button class="btn sm danger" id="delAct">Supprimer l'activité</button></div>`);
   $('#shareAct').onclick = () => Share.open(a.id);
+  const ta = $('#tAdopt'); if (ta) ta.onclick = () => { const v = +$('#tFtpVal').value; if (!(v > 100)) return toast('Indique une FTP');
+    const cal = adoptTestFtp(a, pl, v); save(); render(); activityDlg(a.id);
+    toast(`Nouvelle FTP : ${S.profile.ftp} W 🎯${cal?.changes.length ? ` · ${cal.changes.length} séance${cal.changes.length > 1 ? 's' : ''} recalée${cal.changes.length > 1 ? 's' : ''}` : ''}`); };
+  const tk = $('#tKeep'); if (tk) tk.onclick = () => { a.testDone = true; save(); render(); activityDlg(a.id); toast(`FTP gardée à ${S.profile.ftp} W`); };
   $('#editAct').onclick = () => editActDlg(a.id);
   $('#delAct').onclick = () => { if (pl) { pl.status = 'planned'; pl.activityId = null; } if (a.healthStart) (S.dismissedHealth ||= []).push(a.healthStart); S.activities = S.activities.filter(x=>x.id!==a.id); save(); closeDlg(); render(); toast('Activité supprimée'); };
 }

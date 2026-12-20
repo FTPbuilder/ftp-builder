@@ -172,7 +172,7 @@ function todayHTML(){
     { k:'heures', l:'Heures de sport', v:fmtHM(sh.cur), u:'', sub:`${sh.cur>=sh.prev?'+':'−'}${fmtHM(sh.cur-sh.prev)} vs 7 j précédents` },
     { k:'defis', l:'Défis', v:chPct, u:'%', sub:chs.length ? [chs[0].name, ...chs.slice(1).map(x=>`${x.name} ${x.pct} %`)].join(' · ') : '' },
   ];
-  if (!TODAY_PANE) return h + formeAdviceHTML() + RunAdapt.bannerHTML() + guideCardHTML() + recapBannerHTML() + homeHTML({ wk, sh, sc, ll, chs });
+  if (!TODAY_PANE) return h + testBannerHTML() + formeAdviceHTML() + RunAdapt.bannerHTML() + guideCardHTML() + recapBannerHTML() + homeHTML({ wk, sh, sc, ll, chs });
   const cur = tiles.find(x => x.k === TODAY_PANE);
   h += `<div class="pane-in" id="todayPane" data-p="${TODAY_PANE}"><div class="pane-head"><button class="pane-back" data-paneback="1" aria-label="Retour aux tuiles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${cur.l}</h2><span class="pane-num num">${cur.v}${cur.u?`<small>${cur.u}</small>`:''}</span></div>`;
   if (TODAY_PANE === 'heures') h += sportHoursHTML();
@@ -186,6 +186,7 @@ function todayHTML(){
   h += arcsHTML(); let pre = '';
   for (const n of notes) pre += `<div class="note ${n.cls}">${esc(n.t)}${n.action?` <button class="btn sm" data-coach="${notes.indexOf(n)}" style="margin-left:6px">${esc(n.action.label)}</button>`:''}${n.plan?` <button class="btn sm" data-open="${n.plan}" style="margin-left:6px">Ouvrir</button>`:''}</div>`;
   window._coach = notes;
+  pre += testBannerHTML();
   const toFeel = S.activities.filter(a => (a.planId || a.source==='strava') && !a.feel?.rpe && diffDays(a.date, t) <= 7 && WORKOUTS[S.plan.find(s=>s.id===a.planId)?.workoutId]?.type !== 'test').sort((a,b)=>b.date.localeCompare(a.date));
   if (toFeel.length) pre += `<div class="note">${toFeel.length} séance${toFeel.length>1?'s':''} sans ressenti : ajoute ton RPE pour obtenir le verdict. <button class="btn sm" data-feelact="${toFeel[0].id}" style="margin-left:6px">Ajouter le ressenti</button></div>`;
   const show = todays.length ? todays : (next ? [next] : []);
@@ -1932,4 +1933,12 @@ function importJSON(){
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
   inp.onchange = async () => { try { const d = JSON.parse(await inp.files[0].text()); if (!d.version) throw new Error('Fichier non reconnu'); const m = migrateState(d); if (!m) throw new Error('Fichier non reconnu'); if (m.newer) throw new Error("Sauvegarde faite avec une version plus récente de l'app : mets l'app à jour puis réessaie"); if (S.profile) backupState(S, 'remplacé par une sauvegarde JSON'); S = Object.assign(blank(), m.state); delete S.syncLegacy; delete S.syncedUser; if (Cloud.user) S.syncedUser = Cloud.user.id; save(); TAB='today'; render(); toast('Données importées'); } catch(e){ toast(e.message); } };
   inp.click();
+}
+
+// test FTP importé (Strava, Intervals…) dont le résultat attend une décision : bandeau sur l'accueil et dans Programme
+function testBannerHTML(){
+  const t = todayISO(), a = S.activities.filter(a => a.planId && diffDays(a.date, t) <= 14 && !testHandled(a) && testResult(a, S.plan.find(s => s.id === a.planId))).sort((x, y) => y.date.localeCompare(x.date))[0];
+  if (!a) return '';
+  const r = testResult(a, S.plan.find(s => s.id === a.planId));
+  return `<div class="note ok">🎯 Test FTP du ${fmtShort(a.date)} : <b class="num">${r.ftp} W</b> (FTP actuelle ${S.profile.ftp} W). <button class="btn sm" data-testres="${a.id}" style="margin-left:6px">Voir et décider</button></div>`;
 }
