@@ -35,7 +35,7 @@ const Social = (() => {
   async function pushProgress(){
     for (const c of D.chals) { const r = D.rows.find(x => x.challenge_id === c.id && x.user_id === uid()); if (r?.status !== 'joined') continue;
       let v, day = r.last_update;
-      if (c.kind === 'ftp') { const t = ftpProgress(c); v = t ? t.ftp : +r.start_val; day = t ? t.date : r.last_update; } else v = Math.round(renfoProgress(c)*10)/10;
+      if (c.kind === 'ftp') { const t = ftpProgress(c); v = t ? t.ftp : +r.start_val; day = t ? t.date : r.last_update; } else v = Math.round(renfoProgress(c)*1e4)/1e4; // précision à la seconde pour les défis en minutes
       if (v != null && +r.progress !== v) { const { error } = await sb().from('challenge_members').update({ progress: v, last_update: day || todayISO(), updated_at: new Date().toISOString() }).eq('challenge_id', c.id).eq('user_id', uid()); if (!error) { r.progress = v; r.last_update = day; } } }
   }
   let pushT = null; const pushSoon = () => { if (!D.loaded) return; clearTimeout(pushT); pushT = setTimeout(() => pushProgress(), 1500); };
