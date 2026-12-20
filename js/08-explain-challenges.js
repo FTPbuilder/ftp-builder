@@ -115,7 +115,7 @@ function archivedChallengesHTML(){
   return `<div class="card"><h2>Défis archivés</h2>${arch.map(c => `<div class="hist" data-chedit="${c.id}" role="button" tabindex="0" style="cursor:pointer"><div style="flex:1"><b>${esc(c.name)}</b><div class="tiny muted">Du ${fmtShort(c.start)} au ${fmtShort(c.archived)} · ${Object.values(c.entries).filter(v => v > 0).length} jours actifs</div></div><span class="chip num">${fmtCh(c, chTotal(c))} ${c.unit === 'min' ? '' : CH_UNIT[c.unit] || ''}</span></div>`).join('')}</div>`;
 }
 // défis jumeaux : deux défis du même exercice en cours (ex. « Chaise » perso et « Défi chaise » entre amis) reçoivent les mêmes saisies
-const CH_KW = [[/bulgare/, 'bulgares'], [/chaise/, 'chaise'], [/gainage|planche/, 'gainage'], [/fente/, 'fentes'], [/pompe/, 'pompes'], [/squat/, 'squats']];
+const CH_KW = [[/burpee/, 'burpees'], [/bulgare/, 'bulgares'], [/chaise/, 'chaise'], [/gainage|planche/, 'gainage'], [/fente/, 'fentes'], [/pompe/, 'pompes'], [/squat/, 'squats']];
 const chNorm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 function chKind(c){ const n = chNorm(c.name), base = String(c.id).split('~')[0];
   for (const [re, k] of CH_KW) if (re.test(n) || base === k) return k;
@@ -203,6 +203,7 @@ const CH_PRESETS = [
   { k:'fentes', name:'Fentes', unit:'reps', target:3000, step:[10,20,50] },
   { k:'bulgares', name:'Squats bulgares', unit:'reps', target:2500, step:[16,32,64] },
   { k:'pompes', name:'Pompes', unit:'reps', target:2000, step:[10,20,50] },
+  { k:'burpees', name:'Burpees', unit:'reps', target:2000, step:[10,20,50] },
   { k:'perso', name:'', unit:'reps', target:1000, step:[10,20,50] },
 ];
 function newChDlg(k = 'chaise'){
@@ -252,6 +253,7 @@ function challengesHTML(){
         <button class="btn sm ghost" data-chedit="${c.id}">Détail</button></div>` };
   });
   cards.push(Mobility.card());
+  if (typeof Emom !== 'undefined') cards.push(Emom.card()); // chrono EMOM en échelle (js/23-emom.js)
   if (!cards.some(x => x.id === DSEL)) DSEL = cards[0].id;
   return `<div class="card"><div class="row between" style="align-items:center"><h2 style="margin:0">Mes défis</h2><button class="btn sm primary" data-chnew>+ Nouveau défi</button></div>
     ${act.length ? '' : '<p class="small muted" style="margin:8px 0 0">Aucun défi en cours : lance-en un avec « + Nouveau défi ».</p>'}

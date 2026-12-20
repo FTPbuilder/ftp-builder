@@ -1,4 +1,4 @@
-// Défis : 2 carrés (défis partagés / amis), pile Squats / Chaise / Mobilité, routines 5/10/20 min et lecteur guidé
+// Défis : 2 carrés (défis partagés / amis), pile Squats / Chaise / Mobilité / Chrono EMOM, routines 5/10/20 min et lecteur guidé
 const pw = (await import('module')).createRequire(process.env.PW_REQUIRE || '/opt/npm-tools/node_modules/x.js')('playwright');
 const out = process.env.SCRATCH || '.';
 const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader'] }); const ctx = await b.newContext({ ...pw.devices['iPhone 13'], colorScheme: 'dark' });
@@ -40,5 +40,5 @@ for (let k = 0; k < 28; k++) await pg.clock.runFor(1000); r.cd2 = await pg.locat
 await pg.evaluate(() => closeDlg());
 r.after = await pg.locator('.dcard.open').innerText();
 console.log(JSON.stringify(r, null, 1));
-const ok = r.squares === 2 && r.cards === 3 && /Squats bulgares/.test(r.open0) && r.mcards === 3 && /5 exercices/.test(r.mob5) && /CARs épaule/.test(r.list) && /cars omoplates/i.test(r.p1) && r.thumbs === 5 && r.anim === 1 && r.no3d.length === 0 && r.bikeThumbs === 5 && /côté dans 3/.test(r.cd1) && r.side2 === 'Côté 2' && /suivant dans 2/.test(r.cd2) && r.snd === '🔊' && r.log?.length === 1 && r.log[0].min === 5 && /\b5\b min/.test(r.after);
+const ok = r.squares === 2 && r.cards === 4 && /Squats bulgares/.test(r.open0) && r.mcards === 3 && /5 exercices/.test(r.mob5) && /CARs épaule/.test(r.list) && /cars omoplates/i.test(r.p1) && r.thumbs === 5 && r.anim === 1 && r.no3d.length === 0 && r.bikeThumbs === 5 && /côté dans 3/.test(r.cd1) && r.side2 === 'Côté 2' && /suivant dans 2/.test(r.cd2) && r.snd === '🔊' && r.log?.length === 1 && r.log[0].min === 5 && /\b5\b min/.test(r.after);
 console.log(ok ? 'OK' : 'ÉCHEC', 'erreurs', errs); await b.close(); process.exit(ok && !errs.length ? 0 : 1);
