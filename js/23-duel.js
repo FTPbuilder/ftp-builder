@@ -1,11 +1,11 @@
 "use strict";
 // FTP Builder · Duel contre moi-même : chaque mois face au même mois de l'année précédente (volume, vitesse, allures, FTP).
 // Source : historique léger S.duelHist (résumé de ~13 mois d'activités, chargé depuis Strava ou Intervals.icu via Cloud.history)
-// pour tout ce qui précède sa date de chargement, puis les séances de l'app (sportSessions) ensuite. Hors vélotaf et marche.
+// pour tout ce qui précède sa date de chargement, puis les séances de l'app (sportSessions) ensuite. Hors vélotaf et marche ; muscu comprise dans les heures et le nombre de séances.
 // Pour une comparaison juste, le mois en cours est comparé jour pour jour (du 1er au même jour de l'an dernier).
 const Duel = (() => {
   let month = null, loading = false, autoTried = false;
-  const SPORT = t => /Ride|Velomobile|Handcycle/.test(t) ? 'bike' : /Run|Trail/.test(t) ? 'run' : /Swim/.test(t) ? 'swim' : null;
+  const SPORT = t => /Ride|Velomobile|Handcycle/.test(t) ? 'bike' : /Run|Trail/.test(t) ? 'run' : /Swim/.test(t) ? 'swim' : /WeightTraining|HighIntensity|Crossfit/.test(t) ? 'strength' : null;
   const ym = d => d.slice(0, 7);
   const shiftM = (m, k) => { const [y, mo] = m.split('-').map(Number), x = y*12 + mo - 1 + k; return `${Math.floor(x/12)}-${pad(x%12 + 1)}`; };
   const lastDay = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); };
@@ -17,7 +17,7 @@ const Duel = (() => {
     const H = hist(), cut = H ? H.at : '0000';
     const fromH = !H ? [] : H.acts.map(a => ({ date:a.d, sport:SPORT(String(a.t || '')), min:(+a.s || 0)/60, km:+a.km || 0, dp:+a.dp || 0, ext:!a.tr && !/Virtual/.test(a.t), cm:a.cm }))
       .filter(x => x.sport && x.date < cut && x.min > 1 && !x.cm && !(x.sport === 'bike' && x.ext && isVelotafKm(x.km)));
-    const fromApp = sportSessions().filter(x => x.date >= cut && SPORTS3[x.sport]).map(x => ({ date:x.date, sport:x.sport, min:x.min, km:x.km, dp:0, ext:x.ext }));
+    const fromApp = sportSessions().filter(x => x.date >= cut && (SPORTS3[x.sport] || x.sport === 'strength')).map(x => ({ date:x.date, sport:x.sport, min:x.min, km:x.km, dp:0, ext:x.ext }));
     return fromH.concat(fromApp);
   }
   // FTP en vigueur à une date (dernier test ou réglage connu)

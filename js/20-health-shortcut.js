@@ -82,7 +82,7 @@ const Health = (() => {
     if (/vélo|velo|cycl|bike|ride|vtt/.test(t)) return 'bike';
     if (/course|run|trail|jogging/.test(t)) return 'run';
     if (/nata|swim|piscine|eau libre/.test(t)) return 'swim';
-    if (/renfo|force|muscu|strength|fonctionnel|hiit|core|training/.test(t)) return 'strength';
+    if (/renfo|force|muscu|strength|fonctionnel|hiit|high ?intensity|crossfit|weight|core|training/.test(t)) return 'strength';
     if (/marche|walk|randonn|hiking/.test(t)) return 'walk';
     if (/yoga|pilates|étirement|mobilit|stretch/.test(t)) return 'mobility';
     return 'other';
