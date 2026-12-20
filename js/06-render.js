@@ -68,6 +68,9 @@ function weekCount(){
     const open = tp.length - okDates.size - nSw;
     done += okDates.size + nSw + extra; total += tp.length + Math.max(0, extra - open);
   }
+  // muscu / renfo / HIIT d'au moins 20 min : comptée comme une séance de plus dans la semaine (hors séance déjà rattachée à un créneau du plan)
+  const st = strengthSessions().filter(x => inW(x.date) && x.date <= t && x.min >= STRENGTH_MIN && !refs.has(x.ref)).length;
+  done += st; total += st;
   const left = S.plan.filter(s => s.status === 'planned' && s.date >= t && mandatory(s)).length + (triOn() ? (S.triPlan || []).filter(x => x.date >= t && triStatus(x) === 'planned').length : 0);
   return { done: Math.min(done, total), total, left };
 }
@@ -314,6 +317,9 @@ function batterySVG(v, w = 132){
   </svg>`;
 }
 /* ----- Heures de sport (hors vélotaf et marche) ----- */
+// muscu / renfo / HIIT : séances Santé, Strava ou Intervals.icu rangées en « strength » (comptées dans les heures et, dès 20 min, dans les séances)
+const STRENGTH_MIN = 20;
+const strengthSessions = () => sportSessions().filter(x => x.sport === 'strength');
 const SPORTS3 = { bike:{ l:'Vélo', ic:'🚴' }, swim:{ l:'Natation', ic:'🏊' }, run:{ l:'Course à pied', ic:'🏃' } };
 const fmtH = h => (Math.round(h*10)/10).toFixed(1).replace('.', ',');
 // durée en heures -> « 5h30 » (heures:minutes)
@@ -338,7 +344,7 @@ function sportHoursHTML(){
   const weeks = Array.from({ length:N }, (_, i) => addDays(w0, 7*i));
   const xl = weeks.map((w, i) => [i, i % 3 === 1 ? fmtShort(w).replace(/\.$/, '') : '']).filter(x => x[1]);
   const COL = { t:'var(--accent)', k:'var(--z2)', p:'var(--z3)' };
-  let h = `<p class="tiny muted" style="margin:0 0 10px">12 dernières semaines · hors vélotaf et marche. Les trois courbes sont à leur propre échelle : seule leur évolution se compare.</p>`;
+  let h = `<p class="tiny muted" style="margin:0 0 10px">12 dernières semaines · hors vélotaf et marche, muscu comprise. Les trois courbes sont à leur propre échelle : seule leur évolution se compare.</p>`;
   for (const [sp, S3] of Object.entries(SPORTS3)) {
     const rows = weeks.map(w => { const xs = ss.filter(x => x.sport === sp && x.date >= w && x.date <= addDays(w, 6)); const min = xs.reduce((s, x) => s + x.min, 0), km = xs.reduce((s, x) => s + x.km, 0);
       const px = sp === 'bike' ? xs.filter(x => x.ext && x.km) : xs.filter(x => x.km); const pm = px.reduce((s, x) => s + x.min, 0), pk = px.reduce((s, x) => s + x.km, 0);
@@ -358,6 +364,18 @@ function sportHoursHTML(){
     h += `<div class="card"><div class="row between"><h2>${S3.ic} ${S3.l}</h2><span class="muted small num">${fmtHM(tot)} · ${Math.round(rows.reduce((s, r) => s + r.km, 0))} km</span></div>
       <div class="mleg" style="margin:0 0 6px"><span><i style="background:${COL.t}"></i>Temps <b class="num" style="color:var(--text)">${fmtHM(last.h)}</b></span><span><i style="background:${COL.k}"></i>Km <b class="num" style="color:var(--text)">${Math.round(last.km)}</b></span><span><i style="background:${COL.p}"></i>Allure <b class="num" style="color:var(--text)">${fmtPace(lastPace)}</b></span></div>
       ${chart}<p class="tiny muted" style="margin:4px 0 0">Valeurs de la semaine en cours${sp === 'bike' ? ' · vitesse sur les sorties extérieures' : sp === 'run' ? ' · courbe d\'allure : plus haut = plus rapide' : ' · courbe d\'allure : plus haut = plus rapide'}.</p>${lastSessionsHTML(sp, ss)}</div>`;
+  }
+  { // muscu / renfo : temps et séances par semaine
+    const rows = weeks.map(w => { const xs = ss.filter(x => x.sport === 'strength' && x.date >= w && x.date <= addDays(w, 6)); return { h: xs.reduce((a, x) => a + x.min, 0)/60, n: xs.filter(x => x.min >= STRENGTH_MIN).length }; });
+    const tot = rows.reduce((a, r) => a + r.h, 0), nTot = rows.reduce((a, r) => a + r.n, 0), mx = Math.max(...rows.map(r => r.h), 0.01), last = rows[N-1];
+    const recent = ss.filter(x => x.sport === 'strength').slice(-5).reverse();
+    h += `<div class="card"><div class="row between"><h2>🏋️ Muscu · renfo</h2><span class="muted small num">${tot ? `${fmtHM(tot)} · ${nTot} séance${nTot > 1 ? 's' : ''}` : ''}</span></div>`
+      + (!tot ? '<p class="muted small">Aucune séance sur 12 semaines.</p>' : `<div class="mleg" style="margin:0 0 6px"><span><i style="background:var(--h-def)"></i>Temps <b class="num" style="color:var(--text)">${fmtHM(last.h)}</b></span><span>Séances <b class="num" style="color:var(--text)">${last.n}</b></span></div>
+      <div style="display:flex;align-items:flex-end;gap:4px;height:110px">${rows.map((r, i) => `<div title="Semaine du ${fmtShort(weeks[i])} · ${fmtHM(r.h)} · ${r.n} séance${r.n > 1 ? 's' : ''}" style="flex:1;height:${Math.max(r.h ? 4 : 2, r.h/mx*100)}%;border-radius:4px 4px 0 0;background:${r.h ? 'var(--h-def)' : 'var(--line)'}"></div>`).join('')}</div>
+      <div class="row between tiny muted" style="margin-top:4px"><span>${fmtShort(weeks[0])}</span><span>cette semaine</span></div>
+      <p class="tiny muted" style="margin:6px 0 0">Muscu, renfo et HIIT : tout le temps compte dans les heures de sport ; une séance d'au moins ${STRENGTH_MIN} min compte aussi dans tes séances de la semaine.</p>
+      <h3 style="margin:14px 0 2px;font-size:14px">Dernières séances</h3>${recent.map(x => `<div class="hist"><div style="flex:1;min-width:0"><b>${fmtDate(x.date)}</b><div class="tiny muted">${esc(x.name || 'Renfo')}${x.min < STRENGTH_MIN ? ` · moins de ${STRENGTH_MIN} min, hors séances` : ''}</div></div><b class="num small">${fmtDur(Math.round(x.min*60))}</b></div>`).join('')}`)
+      + `</div>`;
   }
   return h;
 }
