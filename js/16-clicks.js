@@ -25,3 +25,4 @@ document.addEventListener('click', e => { if (!e.target.closest('[data-calib]'))
 document.addEventListener('change', e => { if (e.target.id === 'themeSel') { S.settings.theme = e.target.value; save(); applyTheme(); } });
 let _resetArm = 0;
 function confirmReset(){ const now = Date.now(); if (now - _resetArm < 4000) return true; _resetArm = now; toast('Touchez encore « Tout effacer » pour confirmer'); return false; }
+document.addEventListener('click', e => { const b = e.target.closest('[data-testres]'); if (b) activityDlg(b.dataset.testres); }); // bandeau « Test FTP » de l'accueil

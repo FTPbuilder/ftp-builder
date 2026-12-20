@@ -164,7 +164,9 @@ function ftpAt(date){ let f = S.ftpHistory[0]?.ftp || ftp(); for (const h of S.f
 // (un trajet vélo de 16 min sans capteur n'est pas un test rampe)
 function planFits(a, s){
   const W = WORKOUTS[s?.workoutId]; if (!W) return false;
-  if ((a.durationS || 0) < wDur(s.workoutId) * 0.6) return false;
+  // un test se juge sans son retour au calme (souvent enregistré à part, et la rampe s'arrête quand on craque)
+  const need = W.type === 'test' ? wDur(s.workoutId) - flat(W.steps).filter(x => x.int === 'cooldown').reduce((t, x) => t + x.d, 0) : wDur(s.workoutId);
+  if ((a.durationS || 0) < need * (W.type === 'test' ? 0.7 : 0.6)) return false;
   if (W.type === 'test') return !!a.hasPower;
   if (['end','rec','tempo'].includes(W.type)) return true;
   return !!a.hasPower || a.indoor === true;
@@ -182,7 +184,26 @@ function repairAutoLinks(){
     const pl = S.plan.find(s => s.id === a.planId);
     if (pl && !planFits(a, pl)) { if (pl.activityId === a.id) { pl.status = 'planned'; pl.activityId = null; } a.planId = null; a.countAsSession = a.durationS >= 1800; a.blocks = null; a.compliance = null; n++; }
   }
+  // test FTP prévu resté « à faire » alors qu'une séance avec puissance du même jour lui correspond (ex. rampe coupée avant le retour au calme)
+  for (const pl of S.plan.filter(x => x.status === 'planned' && WORKOUTS[x.workoutId]?.type === 'test' && x.date <= todayISO())) {
+    const ramp = pl.workoutId === 'ramp', score = a => (ramp ? a.best?.m1 : a.best?.m20) || 0;
+    const a = S.activities.filter(x => x.date === pl.date && !x.planId && !x.linkManual && planFits(x, pl)).sort((x, y) => score(y) - score(x))[0];
+    if (a) { a.planId = pl.id; a.countAsSession = false; pl.status = 'done'; pl.activityId = a.id; n++; }
+  }
   return n;
+}
+// résultat d'un test FTP rattaché : rampe = 75 % de la meilleure minute, 20 min = 95 % du meilleur 20 min
+function testResult(a, pl){
+  if (!a?.best || WORKOUTS[pl?.workoutId]?.type !== 'test') return null;
+  const ramp = pl.workoutId === 'ramp', base = ramp ? a.best.m1 : a.best.m20;
+  return base ? { ramp, base, ftp: Math.round(base * (ramp ? 0.75 : 0.95)) } : null;
+}
+// test déjà traité : FTP adoptée depuis cette séance (ou un test enregistré ce jour-là), ou résultat écarté
+const testHandled = a => !!a.testDone || (S.ftpHistory || []).some(h => h.actId === a.id || (h.source === 'test' && h.date === a.date));
+function adoptTestFtp(a, pl, v){
+  S.ftpHistory.push({ date: a.date, ftp: v, source:'test', protocol: pl.workoutId, actId: a.id });
+  S.ftpHistory.sort((x, y) => x.date.localeCompare(y.date)); S.profile.ftp = S.ftpHistory[S.ftpHistory.length-1].ftp; S.profile.intensityAdj = 1; a.testDone = true;
+  return Levels.calibrate('test'); // nouvelle FTP : on recale les séances à venir sur les niveaux
 }
 const speedOf = a => a.avgSpeed || (a.distanceKm && a.durationS ? +(a.distanceKm / (a.durationS/3600)).toFixed(1) : null);
 
