@@ -44,13 +44,6 @@ function hardConflict(s, date){
   const near = S.plan.find(x => x.id !== s.id && x.status !== 'skipped' && isHard(x.workoutId) && Math.abs(diffDays(x.date, date)) < 2);
   return near ? `⚠️ ${WORKOUTS[near.workoutId].name} le ${fmtDate(near.date)} : deux séances intenses à moins de 48 h.` : '';
 }
-function addSessionDlg(){
-  const opts = Object.entries(WORKOUTS).map(([k,w])=>`<option value="${k}">${esc(w.name)} · ${fmtDur(wDur(k))}</option>`).join('');
-  openDlg(`<h2>Ajouter une séance</h2><label class="f">Date</label><input type="date" id="adDate" value="${todayISO()}"><label class="f">Séance</label><select id="adSel">${opts}</select>
-    <label class="row small" style="margin-top:10px;gap:8px"><input type="checkbox" id="adOpt"> Optionnelle</label>
-    <div class="row" style="margin-top:14px"><button class="btn primary" id="adBtn">Ajouter</button></div>`);
-  $('#adBtn').onclick = () => { const d = $('#adDate').value; S.plan.push({ id:uid(), date:d, week: Math.floor(diffDays(monday(S.profile.startDate), d)/7), block:'Ajoutée', kind: $('#adOpt').checked?'optional':'key', workoutId: $('#adSel').value, status:'planned' }); S.plan.sort((a,b)=>a.date.localeCompare(b.date)); save(); closeDlg(); render(); toast('Séance ajoutée'); };
-}
 
 /* ----- saisie / import d'une séance ----- */
 let _pending = null;

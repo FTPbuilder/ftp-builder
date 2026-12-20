@@ -289,7 +289,7 @@ function homeHTML({ wk, sh, sc, ll, chs }){
   const c = activeChallenges().map(c => ({ c, pct: clamp(chTotal(c)/c.target, 0, 1) })).sort((a, b) => b.pct - a.pct)[0];
   const fmtU = (v, u) => u === 'min' ? (v < 1 ? `${Math.round(v*60)} s` : `${(Math.round(v*10)/10).toString().replace('.', ',')} min`) : `${Math.round(v)} ${u}`;
   const [hi, hf] = fmtHM(sh.cur).split('h');
-  return `<div class="home">
+  return `<div class="home"><button class="hplus" data-addsess="" aria-label="Ajouter une séance" title="Ajouter une séance"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     <button class="hero" data-pane="prog" aria-label="Programme : ${wk.done} séances faites sur ${wk.total} cette semaine">${homeRing(wk.total ? wk.done/wk.total : 0, 240, 16, 'var(--h-prog1)', 'var(--h-prog2)', 'hRingP')}
       <span class="in"><span class="lab" style="color:var(--h-prog1)">${freeOn() ? 'Objectif' : 'Programme'}</span><span class="num0">${wk.done}<small>/${wk.total}</small></span><span class="sub hsub">cette semaine${triOn() ? `<b>J-${Math.max(0, diffDays(t, tri().race.date))}</b>` : ''}</span></span></button>
     <div class="grid">
@@ -1110,13 +1110,13 @@ function applyTri(T){
   const p = S.profile, t = todayISO();
   S.tri = T;
   if (T.mode === 'run') { // course à pied : le plan vélo garde ses dates, seules les séances à venir suivent les jours cochés
-    regenerateFuture(); S.triPlan = [...(S.triPlan || []).filter(x => x.date < t), ...generateRun(T, t)]; save(); return; }
-  if (T.mode === 'swim') { S.triPlan = [...(S.triPlan || []).filter(x => x.date < t), ...generateSwim(T, t)]; save(); return; } // natation seule : pas de plan vélo
+    regenerateFuture(); S.triPlan = [...(S.triPlan || []).filter(x => x.date < t || x.added), ...generateRun(T, t)]; save(); return; }
+  if (T.mode === 'swim') { S.triPlan = [...(S.triPlan || []).filter(x => x.date < t || x.added), ...generateSwim(T, t)]; save(); return; } // natation seule : pas de plan vélo
   // le vélo suit la course : fin du plan = jour de course, semaine de course = dernière semaine
   p.endDate = T.race.date; p.goalDate = T.race.date;
   const wk = [5, 6].find(d => p.days[d]?.avail); if (wk != null) p.days[wk].max = Math.max(p.days[wk].max || 0, T.longRide || 180);
   regenerateFuture();
-  const keep = (S.triPlan || []).filter(x => x.date < t);
+  const keep = (S.triPlan || []).filter(x => x.date < t || x.added);
   S.triPlan = [...keep, ...generateTri(p, T, t)];
   save();
 }
@@ -1253,7 +1253,7 @@ function triDlg(id){
       <button class="btn" data-swap="t:${x.id}">🔄 ${x.swap ? 'Modifier le remplacement' : 'Changer de séance'}</button>
       ${done ? `<button class="btn" data-ssess="w:${esc(done.w.start_at)}">Voir la séance faite</button>` : ''}
       <label class="small" style="display:flex;gap:6px;align-items:center">Déplacer au <input type="date" id="triMove" value="${x.date}" style="width:auto"></label>
-      ${x.swap ? '' : `<button class="btn ghost sm" id="triSkip">${x.status === 'skipped' ? 'Rétablir' : 'Sauter'}</button>`}</div>` : ''}
+      ${x.swap ? '' : `<button class="btn ghost sm" id="triSkip">${x.status === 'skipped' ? 'Rétablir' : 'Sauter'}</button>`}${x.added ? `<button class="btn sm danger" data-trdel="${x.id}">Supprimer</button>` : ''}</div>` : ''}
     <p class="tiny muted" style="margin-top:10px">${runOn() ? `Allures de Daniels pour un VDOT de ${(x.vd ?? runVdot()).toFixed(1).replace('.', ',')}${x.vd > runVdot() + 0.05 ? ' (ton niveau actuel + la progression prévue à cette semaine)' : ' (ton niveau actuel)'} · allure course ${fmtPace(rnPace('rp', x))} /km` : `Allures calculées sur ta CSS (${fmtPace(tri().css)} /100 m) et ton seuil course (${fmtPace(tri().runThr)} /km)`} · <a href="#" id="triEdit">modifier</a></p>`);
   $('#triEdit').onclick = e => { e.preventDefault(); runOn() ? runSetupDlg() : triSetupDlg(); };
   if ($('#triSkip')) $('#triSkip').onclick = () => { x.status = x.status === 'skipped' ? 'planned' : 'skipped'; save(); render(); triDlg(id); };
@@ -1890,9 +1890,9 @@ function bindQuestionnaire(onboarding){
 }
 function regenerateFuture(){
   const t = todayISO(); const p = S.profile;
-  if (!bikeOn()) { S.plan = S.plan.filter(s => s.date < t || s.status !== 'planned'); return; } // coureur ou nageur : pas de plan vélo
-  const keep = S.plan.filter(s => s.date < t || s.status !== 'planned');
-  const fresh = generatePlan(p, t).filter(s => !keep.some(k => k.date === s.date));
+  if (!bikeOn()) { S.plan = S.plan.filter(s => s.date < t || s.status !== 'planned' || s.added); return; } // coureur ou nageur : pas de plan vélo
+  const keep = S.plan.filter(s => s.date < t || s.status !== 'planned' || s.added); // séances ajoutées à la main : gardées
+  const fresh = generatePlan(p, t).filter(s => !keep.some(k => k.date === s.date && !k.added));
   S.plan = [...keep, ...fresh].sort((a,b)=>a.date.localeCompare(b.date));
 }
 /* Profil › Réglages : Bien démarrer, Compte, Apple Santé regroupés derrière un bouton */
