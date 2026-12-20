@@ -108,7 +108,26 @@ function challenges(){
 const activeChallenges = () => challenges().filter(c => !c.archived);
 const CH_UNIT = { squats:'squats', reps:'répétitions', min:'de chaise' };
 const chTotal = c => Object.values(c.entries).reduce((a,b)=>a+b,0);
-const fmtCh = (c, v) => c.unit === 'min' ? (v >= 60 ? `${Math.floor(v/60)} h ${pad(Math.round(v%60))}` : `${(+v.toFixed(1)).toLocaleString('fr-FR')} min`) : Math.round(v).toLocaleString('fr-FR');
+// minutes affichées en min + s (1,5 → « 1 min 30 »), au-delà d'une heure en h + min
+function fmtMinSec(v){ const neg = v < 0, t = Math.round(Math.abs(v)*60), m = Math.floor(t/60), s = t % 60;
+  const r = m >= 60 ? `${Math.floor(m/60)} h ${pad(m % 60)}` : m && s ? `${m} min ${pad(s)}` : m ? `${m} min` : `${s} s`;
+  return (neg ? '−' : '') + r; }
+const fmtCh = (c, v) => c.unit === 'min' ? fmtMinSec(v) : Math.round(v).toLocaleString('fr-FR');
+// lit une durée saisie : champs minutes + secondes, ou texte « 1:30 », « 1'30 », « 1 min 30 », « 1m30s » ; renvoie des minutes
+function chParseMin(mRaw, sRaw = ''){
+  const m = String(mRaw || '').trim().toLowerCase(), sTxt = String(sRaw || '').trim();
+  const x = m.match(/^(\d+)\s*(?:[:'’]|m(?:in)?\.?)\s*(\d{1,2})?\s*(?:s|sec)?$/);
+  if (x) return +x[1] + (+x[2] || 0)/60;
+  const sec = sTxt ? parseInt(sTxt, 10) : 0, mm = m ? parseFloat(m.replace(',', '.')) : 0;
+  if ((m && isNaN(mm)) || (sTxt && isNaN(sec))) return NaN;
+  return m || sTxt ? mm + sec/60 : NaN;
+}
+// champ de saisie d'un défi : minutes + secondes pour les défis en minutes, un nombre sinon
+const chInputHTML = (c, id, h = 32) => c.unit === 'min'
+  ? `<span class="row" style="gap:4px;flex-wrap:nowrap;align-items:center"><input type="text" inputmode="numeric" id="${id}" placeholder="min" aria-label="Minutes" style="width:52px;min-height:${h}px;padding:4px 8px"><span class="small muted">:</span><input type="text" inputmode="numeric" id="${id}s" placeholder="s" maxlength="2" aria-label="Secondes" style="width:46px;min-height:${h}px;padding:4px 8px"></span>`
+  : `<input type="text" inputmode="decimal" id="${id}" placeholder="nb" style="width:76px;min-height:${h}px;padding:4px 8px">`;
+const chEl = id => document.getElementById(id); // getElementById : les ids de défi contiennent « ~ », invalide dans un sélecteur CSS
+const chReadInput = (c, id) => c.unit === 'min' ? chParseMin(chEl(id)?.value, chEl(id+'s')?.value) : parseFloat(String(chEl(id)?.value || '').replace(',','.'));
 function archivedChallengesHTML(){
   const arch = challenges().filter(c => c.archived);
   if (!arch.length) return '';
@@ -122,11 +141,11 @@ function chKind(c){ const n = chNorm(c.name), base = String(c.id).split('~')[0];
   return 'n:' + n; }
 const chTwins = (c, d = todayISO()) => activeChallenges().filter(x => x !== c && !x.noLink && x.unit === c.unit && chKind(x) === chKind(c) && d >= x.start && d <= x.end);
 function chPut(c, d, v, extra = {}){ // ajoute v (peut être négatif) au jour d
-  const n = +(((c.entries[d] || 0) + v)).toFixed(2); if (n > 0) c.entries[d] = n; else delete c.entries[d];
-  (c.log ||= []).push({ ts: extra.ts || Date.now(), v: +v.toFixed(2), ...extra });
+  const n = +(((c.entries[d] || 0) + v)).toFixed(4); if (n > 0) c.entries[d] = n; else delete c.entries[d]; // 4 décimales : 1 min 20 = 1,3333 min, sans dérive de secondes
+  (c.log ||= []).push({ ts: extra.ts || Date.now(), v: +v.toFixed(4), ...extra });
 }
 function chAdd(id, v){
-  const c = challenges().find(x => x.id === id); if (!c || !(v > 0)) return toast('Indique un nombre');
+  const c = challenges().find(x => x.id === id); if (!c || !(v > 0)) return toast(c?.unit === 'min' ? 'Indique une durée (min et/ou s)' : 'Indique un nombre');
   const t = todayISO(), ts = Date.now(), tw = c.noLink ? [] : chTwins(c, t);
   chPut(c, t, v, { ts }); // journal horodaté : qui voit « +50 à 12:51 »
   for (const x of tw) chPut(x, t, v, { ts, from: c.id });
@@ -154,13 +173,13 @@ function chEditDlg(id){
       : '<p class="muted small">Aucune saisie pour l’instant.</p>'}</div>
     <details style="margin-top:14px"><summary class="small" style="cursor:pointer;font-weight:600">Corriger ou modifier l'objectif</summary>
       <div class="grid2"><div><label class="f" for="chT">Objectif (${c.unit==='min'?'minutes':'répétitions'})</label><input type="number" id="chT" value="${c.target}"></div><div><label class="f" for="chE">Échéance</label><input type="date" id="chE" value="${c.end}"></div></div>
-      <label class="f" for="chD">Total d'un jour (0 pour l'effacer)</label><div class="row"><input type="date" id="chD" value="${t}" style="flex:1"><input type="text" inputmode="decimal" id="chV" placeholder="total du jour" style="width:120px"><button class="btn" id="chSet">Appliquer</button></div>
+      <label class="f" for="chD">Total d'un jour (0 pour l'effacer)</label><div class="row"><input type="date" id="chD" value="${t}" style="flex:1">${c.unit === 'min' ? chInputHTML(c, 'chV', 40) : '<input type="text" inputmode="decimal" id="chV" placeholder="total du jour" style="width:120px">'}<button class="btn" id="chSet">Appliquer</button></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" id="chSave">Enregistrer l'objectif</button></div></details>
     ${chLinkHTML(c)}${chActionsHTML(c)}`);
   chBindActions(c);
   $('#chMore') && ($('#chMore').onclick = () => { chShowAll = true; chEditDlg(id); });
-  $('#chSet').onclick = () => { const d = $('#chD').value, v = parseFloat(String($('#chV').value).replace(',','.')); if (!d || isNaN(v)) return toast('Date et valeur');
-    const before = c.entries[d] || 0, delta = +(Math.max(v, 0) - before).toFixed(2); if (!delta) return;
+  $('#chSet').onclick = () => { const d = $('#chD').value, v = chReadInput(c, 'chV'); if (!d || isNaN(v)) return toast(c.unit === 'min' ? 'Date et durée (min + s)' : 'Date et valeur');
+    const before = c.entries[d] || 0, delta = +(Math.max(v, 0) - before).toFixed(4); if (!delta) return;
     const ts = Date.parse(d + 'T12:00:00') || Date.now();
     chPut(c, d, delta, { ts, fix: true }); if (!c.noLink) for (const x of chTwins(c, d)) chPut(x, d, delta, { ts, fix: true, from: c.id });
     save(); chEditDlg(id); render(); };
@@ -225,7 +244,7 @@ function newChDlg(k = 'chaise'){
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-chadd]');
-  if (a) { const id = a.dataset.chadd; const v = a.dataset.v ? +a.dataset.v : parseFloat(String($('#chIn-'+id).value).replace(',','.')); chAdd(id, v); return; }
+  if (a) { const id = a.dataset.chadd; const c = challenges().find(x => x.id === id); const v = a.dataset.v ? +a.dataset.v : c ? chReadInput(c, 'chIn-'+id) : NaN; chAdd(id, v); return; }
   const ed = e.target.closest('[data-chedit]'); if (ed) chEditDlg(ed.dataset.chedit);
   if (e.target.closest('[data-chnew]')) newChDlg();
   const pr = e.target.closest('[data-chpreset]'); if (pr) newChDlg(pr.dataset.chpreset);
@@ -246,9 +265,9 @@ function challengesHTML(){
     return { id:c.id, tint: CH_TINT[chBase(c.id)] || (c.shared ? 'var(--h-prog2)' : 'var(--accent)'),
       head:(open) => `<div class="row between${open ? ' chhead' : ''}"${open ? ` data-chedit="${c.id}" role="button" tabindex="0" title="Voir le détail"` : ''}><b>${esc(c.name)}${c.shared ? ' <span class="chip tiny">entre amis</span>' : ''} <span class="muted" style="font-weight:400">›</span></b><span class="num small"><b>${fmtCh(c, done)}</b> / ${fmtCh(c, c.target)} · ${Math.floor(pct)} %</span></div>
         <div class="bar" style="margin:8px 0;position:relative"><i style="width:${pct}%"></i><span title="Rythme prévu" style="position:absolute;top:-3px;bottom:-3px;left:${clamp(expected/c.target*100,0,100)}%;width:2px;background:var(--text);opacity:.5"></span></div>`,
-      body:`<div class="tiny muted">Aujourd'hui : <b style="color:var(--text)">${fmtCh(c, today)}</b> · objectif du jour ~${fmtCh(c, perDay)} · <span style="color:${stCol}">${ahead >= 0 ? `${fmtCh(c, ahead)} d'avance` : `${fmtCh(c, -ahead)} de retard`}</span></div>
+      body:`<div class="tiny muted">Aujourd'hui : <b style="color:var(--text)">${fmtCh(c, today)}</b> · objectif du jour ~${fmtCh(c, perDay)} · <span style="color:${stCol};white-space:nowrap">${ahead >= 0 ? `${fmtCh(c, ahead)} d'avance` : `${fmtCh(c, -ahead)} de retard`}</span></div>
       <div class="row" style="margin-top:8px;gap:6px">${c.step.map(s => `<button class="btn sm" data-chadd="${c.id}" data-v="${s}">+${s}${c.unit==='min'?' min':''}</button>`).join('')}
-        <input type="text" inputmode="decimal" id="chIn-${c.id}" placeholder="${c.unit==='min'?'min':'nb'}" style="width:76px;min-height:32px;padding:4px 8px">
+        ${chInputHTML(c, 'chIn-'+c.id)}
         <button class="btn sm primary" data-chadd="${c.id}">Ajouter</button>
         <button class="btn sm ghost" data-chedit="${c.id}">Détail</button></div>` };
   });
