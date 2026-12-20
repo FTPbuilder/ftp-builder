@@ -116,6 +116,11 @@ header.top .chip{font:italic 700 15px "Barlow Condensed","Arial Narrow",sans-ser
 header.top .chip b{color:var(--text);font-weight:900;font-size:17px}
 nav.tabs button .lbl{font:italic 800 12.5px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.05em;text-transform:uppercase}
 .home{position:relative;max-width:440px;margin:0 auto;isolation:isolate}
+.hplus{position:absolute;top:0;right:0;z-index:2;width:48px;height:48px;border-radius:50%;border:0;background:var(--accent);color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
+.hplus svg{width:24px;height:24px}
+.as-sp button{flex:1} .as-sp button.on{background:var(--accent);color:#fff;border-color:transparent}
+.as-date{gap:8px;margin:10px 0 4px;flex-wrap:wrap} .as-date .seg{flex:none} .as-date .seg button.on{background:var(--accent);color:#fff;border-color:transparent} .as-date input{flex:1;min-width:140px;width:auto}
+.as-ic{width:44px;height:44px;flex:none;display:grid;place-items:center;font-size:22px;border-radius:12px;background:var(--bg2)}
 .home::before{content:"";position:absolute;left:-16px;right:-16px;top:-90px;height:420px;z-index:-1;pointer-events:none;background:radial-gradient(120% 70% at 70% 0%,color-mix(in srgb,#3b5aa8 30%,transparent),transparent 70%),radial-gradient(60% 30% at 100% 70%,rgba(255,154,82,.10),transparent)}
 .home .bc{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-style:italic}
 .home .lab{font:italic 800 17px/1 "Barlow Condensed","Arial Narrow",sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
@@ -893,7 +898,7 @@ dialog.fs .velo{height:100%;display:flex;flex-direction:column;box-sizing:border
 <input type="file" id="fileIn" class="hidden">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>"use strict"; const APP_VERSION = '0.71.0';</script>
+<script>"use strict"; const APP_VERSION = '0.72.0';</script>
 <script>"use strict";
 // garde-fou de chargement : note chaque fichier js/ qui ne se charge pas (coupure réseau) ou arrive tronqué (erreur de syntaxe)
 window.FTPB_LOAD_FAIL = [];
@@ -903,47 +908,48 @@ window.addEventListener('error', e => {
   else if ((e.error instanceof SyntaxError || /SyntaxError/.test(e.message || '')) && /\/js\//.test(e.filename || '')) FTPB_LOAD_FAIL.push(name(e.filename));
 }, true);
 </script>
-<script src="js/00-schema.js?v=0.71.0"></script>
-<script src="js/01-core.js?v=0.71.0"></script>
-<script src="js/02-plan.js?v=0.71.0"></script>
-<script src="js/03-fit-metrics.js?v=0.71.0"></script>
-<script src="js/03-run-eval.js?v=0.71.0"></script>
-<script src="js/04-fit-write-coach.js?v=0.71.0"></script>
-<script src="js/05-charts.js?v=0.71.0"></script>
-<script src="js/06-render.js?v=0.71.0"></script>
-<script src="js/07-health-import.js?v=0.71.0"></script>
-<script src="js/08-explain-challenges.js?v=0.71.0"></script>
-<script src="js/09-mobility.js?v=0.71.0"></script>
-<script src="js/10-test-absences.js?v=0.71.0"></script>
-<script src="js/11-session-chart.js?v=0.71.0"></script>
-<script src="js/11-run-compare.js?v=0.71.0"></script>
-<script src="js/11-prog-indicators.js?v=0.71.0"></script>
-<script src="js/11-free-goal.js?v=0.71.0"></script>
-<script src="js/12-tracks.js?v=0.71.0"></script>
-<script src="js/13-climbs.js?v=0.71.0"></script>
-<script src="js/14-adjust.js?v=0.71.0"></script>
-<script src="js/14-run-adapt.js?v=0.71.0"></script>
-<script src="js/15-dialogs.js?v=0.71.0"></script>
-<script src="js/15-share.js?v=0.71.0"></script>
-<script src="js/16-clicks.js?v=0.71.0"></script>
-<script src="js/17-cloud.js?v=0.71.0"></script>
-<script src="js/18-social.js?v=0.71.0"></script>
-<script src="js/18-ride.js?v=0.71.0"></script>
-<script src="js/18-survey.js?v=0.71.0"></script>
-<script src="js/19-onboarding.js?v=0.71.0"></script>
-<script src="js/20-health-shortcut.js?v=0.71.0"></script>
-<script src="js/21-library.js?v=0.71.0"></script>
-<script src="js/22-bike3d.js?v=0.71.0"></script>
-<script src="js/22-swim3d.js?v=0.71.0"></script>
-<script src="js/23-garage-catalog.js?v=0.71.0"></script>
-<script src="js/23-garage.js?v=0.71.0"></script>
-<script src="js/23-atelier.js?v=0.71.0"></script>
-<script src="js/23-duel.js?v=0.71.0"></script>
-<script src="js/23-velodrome.js?v=0.71.0"></script>
-<script src="js/23-coach-ai.js?v=0.71.0"></script>
-<script src="js/23-session-check.js?v=0.71.0"></script>
-<script src="js/23-emom.js?v=0.71.0"></script>
-<script src="js/24-boot.js?v=0.71.0"></script>
+<script src="js/00-schema.js?v=0.72.0"></script>
+<script src="js/01-core.js?v=0.72.0"></script>
+<script src="js/02-plan.js?v=0.72.0"></script>
+<script src="js/03-fit-metrics.js?v=0.72.0"></script>
+<script src="js/03-run-eval.js?v=0.72.0"></script>
+<script src="js/04-fit-write-coach.js?v=0.72.0"></script>
+<script src="js/05-charts.js?v=0.72.0"></script>
+<script src="js/06-render.js?v=0.72.0"></script>
+<script src="js/07-health-import.js?v=0.72.0"></script>
+<script src="js/08-explain-challenges.js?v=0.72.0"></script>
+<script src="js/09-mobility.js?v=0.72.0"></script>
+<script src="js/10-test-absences.js?v=0.72.0"></script>
+<script src="js/11-session-chart.js?v=0.72.0"></script>
+<script src="js/11-run-compare.js?v=0.72.0"></script>
+<script src="js/11-prog-indicators.js?v=0.72.0"></script>
+<script src="js/11-free-goal.js?v=0.72.0"></script>
+<script src="js/12-tracks.js?v=0.72.0"></script>
+<script src="js/13-climbs.js?v=0.72.0"></script>
+<script src="js/14-adjust.js?v=0.72.0"></script>
+<script src="js/14-run-adapt.js?v=0.72.0"></script>
+<script src="js/15-dialogs.js?v=0.72.0"></script>
+<script src="js/15-share.js?v=0.72.0"></script>
+<script src="js/16-clicks.js?v=0.72.0"></script>
+<script src="js/17-cloud.js?v=0.72.0"></script>
+<script src="js/18-social.js?v=0.72.0"></script>
+<script src="js/18-ride.js?v=0.72.0"></script>
+<script src="js/18-survey.js?v=0.72.0"></script>
+<script src="js/19-onboarding.js?v=0.72.0"></script>
+<script src="js/20-health-shortcut.js?v=0.72.0"></script>
+<script src="js/21-library.js?v=0.72.0"></script>
+<script src="js/22-bike3d.js?v=0.72.0"></script>
+<script src="js/22-swim3d.js?v=0.72.0"></script>
+<script src="js/23-garage-catalog.js?v=0.72.0"></script>
+<script src="js/23-garage.js?v=0.72.0"></script>
+<script src="js/23-atelier.js?v=0.72.0"></script>
+<script src="js/23-duel.js?v=0.72.0"></script>
+<script src="js/23-velodrome.js?v=0.72.0"></script>
+<script src="js/23-coach-ai.js?v=0.72.0"></script>
+<script src="js/23-session-check.js?v=0.72.0"></script>
+<script src="js/23-emom.js?v=0.72.0"></script>
+<script src="js/23-add-session.js?v=0.72.0"></script>
+<script src="js/24-boot.js?v=0.72.0"></script>
 <script>"use strict";
 // fin du chargement : s'il manque un fichier, on recharge une fois tout seul ; si ça manque encore, on prévient au lieu de laisser l'app à moitié cassée
 (() => { const fail = [...new Set(window.FTPB_LOAD_FAIL || [])], k = 'ftpb_load_retry'; let tried = null;
