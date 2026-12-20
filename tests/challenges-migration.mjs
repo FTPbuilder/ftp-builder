@@ -16,5 +16,5 @@ const arch = (await pg.locator('.card:has(h2:text("Défis archivés"))').innerTe
 await pg.tap('[data-chadd="bulgares"][data-v="16"]');
 const st = await pg.evaluate(() => FTPB.S.challenges.map(c => [c.id, c.archived || '', Object.values(c.entries).reduce((a, b) => a + b, 0)]));
 console.log('actifs', active, '| archive', arch, '| état', JSON.stringify(st));
-const ok = active.join() === 'Squats bulgares,Chaise,Mobilité' && /Squats.*623 squats/.test(arch) && JSON.stringify(st) === '[["bulgares","",16],["chaise","",5],["squats","2026-11-02",623]]';
+const ok = active.join() === 'Squats bulgares,Chaise,Mobilité,Chrono EMOM' && /Squats.*623 squats/.test(arch) && JSON.stringify(st) === '[["bulgares","",16],["chaise","",5],["squats","2026-11-02",623]]';
 console.log(ok ? 'OK' : 'ÉCHEC', 'erreurs', errs); await b.close(); process.exit(ok && !errs.length ? 0 : 1);
