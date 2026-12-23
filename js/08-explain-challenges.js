@@ -144,12 +144,33 @@ function chPut(c, d, v, extra = {}){ // ajoute v (peut être négatif) au jour d
   const n = +(((c.entries[d] || 0) + v)).toFixed(4); if (n > 0) c.entries[d] = n; else delete c.entries[d]; // 4 décimales : 1 min 20 = 1,3333 min, sans dérive de secondes
   (c.log ||= []).push({ ts: extra.ts || Date.now(), v: +v.toFixed(4), ...extra });
 }
-function chAdd(id, v){
+// jour de la saisie : aujourd'hui par défaut, ou un jour passé choisi sur la carte (« Hier », « Autre jour ») ; revient à aujourd'hui après l'ajout
+let CH_DAY = null; // { id, d, pick }
+const chDayOf = id => CH_DAY?.id === id ? CH_DAY.d : todayISO();
+function chDayHTML(c){
+  const t = todayISO(), y = addDays(t, -1), p = CH_DAY?.id === c.id ? CH_DAY : null, k = !p ? 't' : p.pick ? 'o' : 'y';
+  if (c.start > y) return ''; // défi commencé aujourd'hui : aucun jour à rattraper
+  const b = (v, l) => `<button type="button" data-chday="${v}" data-chid="${c.id}" class="${k === v ? 'on' : ''}" aria-pressed="${k === v}">${l}</button>`;
+  return `<div class="chday" style="margin-top:8px"><div class="seg">${b('t', "Aujourd'hui")}${b('y', 'Hier')}${b('o', 'Autre jour')}</div>
+    <input type="date" data-chdate="${c.id}" aria-label="Jour de la saisie" min="${c.start}" max="${t}" value="${p?.d || y}" style="margin-top:6px${k === 'o' ? '' : ';display:none'}"></div>`;
+}
+// sans render() : une durée déjà tapée reste dans le champ
+document.addEventListener('click', e => { const b = e.target.closest('[data-chday]'); if (!b) return;
+  const k = b.dataset.chday, id = b.dataset.chid, box = b.closest('.chday'), inp = box.querySelector('input');
+  CH_DAY = k === 't' ? null : { id, d: k === 'y' ? addDays(todayISO(), -1) : inp.value, pick: k === 'o' };
+  for (const x of box.querySelectorAll('[data-chday]')) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }
+  inp.style.display = k === 'o' ? '' : 'none'; });
+document.addEventListener('change', e => { const i = e.target.closest?.('[data-chdate]'); if (i) CH_DAY = { id: i.dataset.chdate, d: i.value, pick: true }; });
+function chAdd(id, v, day){
   const c = challenges().find(x => x.id === id); if (!c || !(v > 0)) return toast(c?.unit === 'min' ? 'Indique une durée (min et/ou s)' : 'Indique un nombre');
-  const t = todayISO(), ts = Date.now(), tw = c.noLink ? [] : chTwins(c, t);
-  chPut(c, t, v, { ts }); // journal horodaté : qui voit « +50 à 12:51 »
-  for (const x of tw) chPut(x, t, v, { ts, from: c.id });
-  save(); render(); toast(`+${fmtCh(c, v)} ${CH_UNIT[c.unit] || c.unit} 💪${tw.length ? ` · aussi dans ${tw.map(x => `« ${x.name} »`).join(', ')}` : ''}`);
+  const now = todayISO(), t = day || now, late = t !== now;
+  if (!/^\d{4}-\d\d-\d\d$/.test(t) || t > now || t < c.start) return toast(`Choisis un jour entre le ${fmtShort(c.start)} et aujourd'hui`);
+  // jour passé : horodaté à midi ce jour-là (+ quelques ms : la synchro distingue deux ajouts identiques)
+  const ts = late ? Date.parse(t + 'T12:00:00') + Date.now() % 3600000 : Date.now(), tw = c.noLink ? [] : chTwins(c, t), x0 = late ? { ts, late: true } : { ts };
+  CH_DAY = null;
+  chPut(c, t, v, { ...x0 }); // journal horodaté : qui voit « +50 à 12:51 »
+  for (const x of tw) chPut(x, t, v, { ...x0, from: c.id });
+  save(); render(); toast(`+${fmtCh(c, v)} ${CH_UNIT[c.unit] || c.unit}${late ? ` le ${fmtShort(t)}` : ''} 💪${tw.length ? ` · aussi dans ${tw.map(x => `« ${x.name} »`).join(', ')}` : ''}`);
 }
 // détail d'un défi : chiffres clés, 30 derniers jours, journal jour par jour avec l'heure de chaque ajout, corrections
 function chEditDlg(id){
@@ -168,7 +189,7 @@ function chEditDlg(id){
     <div class="row between tiny muted"><span>${fmtShort(last30[0])}</span><span>30 derniers jours</span><span>aujourd'hui</span></div>
     <h3 style="margin-top:16px">Ce que tu as fait</h3>
     <div>${days.length ? days.slice(0, chShowAll ? days.length : 14).map(d => `<div class="hist" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>${fmtDate(d)}</b>
-        ${byDay[d]?.length ? `<div class="tiny muted">${byDay[d].sort((x, y) => x.ts - y.ts).map(e => `${e.v < 0 ? '' : '+'}${fmtCh(c, e.v)} à ${hm(e.ts)}`).join(' · ')}</div>` : '<div class="tiny muted">total du jour (saisi avant l\'horodatage)</div>'}</div>
+        ${byDay[d]?.length ? `<div class="tiny muted">${byDay[d].sort((x, y) => x.ts - y.ts).map(e => `${e.v < 0 ? '' : '+'}${fmtCh(c, e.v)} ${e.late ? 'ajouté après coup' : `à ${hm(e.ts)}`}`).join(' · ')}</div>` : '<div class="tiny muted">total du jour (saisi avant l\'horodatage)</div>'}</div>
         <b class="num">${fmtCh(c, c.entries[d])}</b></div>`).join('') + (days.length > 14 && !chShowAll ? `<button class="btn ghost more" id="chMore">+ Découvrir (${days.length} jours)</button>` : '')
       : '<p class="muted small">Aucune saisie pour l’instant.</p>'}</div>
     <details style="margin-top:14px"><summary class="small" style="cursor:pointer;font-weight:600">Corriger ou modifier l'objectif</summary>
@@ -244,7 +265,7 @@ function newChDlg(k = 'chaise'){
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-chadd]');
-  if (a) { const id = a.dataset.chadd; const c = challenges().find(x => x.id === id); const v = a.dataset.v ? +a.dataset.v : c ? chReadInput(c, 'chIn-'+id) : NaN; chAdd(id, v); return; }
+  if (a) { const id = a.dataset.chadd; const c = challenges().find(x => x.id === id); const v = a.dataset.v ? +a.dataset.v : c ? chReadInput(c, 'chIn-'+id) : NaN; chAdd(id, v, chDayOf(id)); return; }
   const ed = e.target.closest('[data-chedit]'); if (ed) chEditDlg(ed.dataset.chedit);
   if (e.target.closest('[data-chnew]')) newChDlg();
   const pr = e.target.closest('[data-chpreset]'); if (pr) newChDlg(pr.dataset.chpreset);
@@ -266,7 +287,7 @@ function challengesHTML(){
       head:(open) => `<div class="row between${open ? ' chhead' : ''}"${open ? ` data-chedit="${c.id}" role="button" tabindex="0" title="Voir le détail"` : ''}><b>${esc(c.name)}${c.shared ? ' <span class="chip tiny">entre amis</span>' : ''} <span class="muted" style="font-weight:400">›</span></b><span class="num small"><b>${fmtCh(c, done)}</b> / ${fmtCh(c, c.target)} · ${Math.floor(pct)} %</span></div>
         <div class="bar" style="margin:8px 0;position:relative"><i style="width:${pct}%"></i><span title="Rythme prévu" style="position:absolute;top:-3px;bottom:-3px;left:${clamp(expected/c.target*100,0,100)}%;width:2px;background:var(--text);opacity:.5"></span></div>`,
       body:`<div class="tiny muted">Aujourd'hui : <b style="color:var(--text)">${fmtCh(c, today)}</b> · objectif du jour ~${fmtCh(c, perDay)} · <span style="color:${stCol};white-space:nowrap">${ahead >= 0 ? `${fmtCh(c, ahead)} d'avance` : `${fmtCh(c, -ahead)} de retard`}</span></div>
-      <div class="row" style="margin-top:8px;gap:6px">${c.step.map(s => `<button class="btn sm" data-chadd="${c.id}" data-v="${s}">+${s}${c.unit==='min'?' min':''}</button>`).join('')}
+      ${chDayHTML(c)}<div class="row" style="margin-top:8px;gap:6px">${c.step.map(s => `<button class="btn sm" data-chadd="${c.id}" data-v="${s}">+${s}${c.unit==='min'?' min':''}</button>`).join('')}
         ${chInputHTML(c, 'chIn-'+c.id)}
         <button class="btn sm primary" data-chadd="${c.id}">Ajouter</button>
         <button class="btn sm ghost" data-chedit="${c.id}">Détail</button></div>` };
@@ -292,7 +313,7 @@ function daySessions(t = todayISO()){
     out.push({ s: a.startTs, d: a.durationS || 0, tss: a.tss || 0, ic: vt ? '🚲' : '🚴', l: vt ? 'Vélotaf' : isIndoor(a) ? 'Home trainer' : 'Sortie vélo', sport:'bike', vt });
   }
   for (const e of Health.extraWorkouts().filter(e => e.date === t)) {
-    const L = { swim:['🏊','Natation'], run:['🏃','Course'], bike:['🚴','Vélo'], strength:['🏋️','Renfo'], walk:['🚶','Marche'], mobility:['🧘','Mobilité'] }[e.sport] || ['⏱️', e.w.type || 'Séance'];
+    const L = { swim:['🏊','Natation'], run:['🏃','Course'], bike:['🚴','Vélo'], strength:['🏋️','Renfo'], walk:['🚶','Marche'], mobility:['🧘','Mobilité'] }[e.sport] || [otherIcon(e.w.type), e.w.type || 'Séance'];
     const vt = e.sport === 'bike' && isVelotafW(e.w);
     out.push({ s: Math.floor(Date.parse(e.w.start_at)/1000), d: Math.round((+e.w.duration_min || 0)*60), tss: e.tss || 0, ic: vt ? '🚲' : L[0], l: vt ? 'Vélotaf' : L[1], sport: e.sport, vt });
   }

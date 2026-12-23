@@ -136,8 +136,16 @@ const Health = (() => {
     if (n) toast(`${n} sortie${n>1?'s':''} vélo ajoutée${n>1?'s':''} depuis Apple Santé`);
     return n;
   }
+  // sports de jeu (foot, tennis…) : la montre retire les moments où l'on est à l'arrêt, mais le match dure du coup d'envoi à la fin ;
+  // on garde début → fin, sauf montre visiblement oubliée (plus de 1,5 × le temps en mouvement)
+  const GAME = /foot|soccer|futsal|tennis|padel|squash|badminton|pickleball|basket|hand|volley|rugby|hockey/i;
+  function playTime(w){
+    if (!GAME.test(w.type || '') || !w.end_at) return w;
+    const el = (Date.parse(w.end_at) - Date.parse(w.start_at))/60000, mv = +w.duration_min || 0;
+    return el > mv && (!mv || el <= mv*1.5) ? { ...w, duration_min: el } : w;
+  }
   function extraWorkouts(){
-    return H.workouts.map(w => {
+    return H.workouts.map(playTime).map(w => {
       const start = Math.floor(Date.parse(w.start_at)/1000), date = iso(new Date(w.start_at));
       const sp = sportOf(w.type);
       if (sp === 'bike' && S.activities.some(a => (a.startTs && Math.abs(a.startTs - start) < 1800) || (!a.startTs && a.date === date))) return null;
