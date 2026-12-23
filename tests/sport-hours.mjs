@@ -39,9 +39,16 @@ assert(/4 ?h ?44/i.test(hc) && /−0h48 vs 7 j/i.test(hc), 'Heures sport : 4h44 
 await pg.locator('.home').screenshot({ path: out + '/tiles.png' });
 await pg.tap('.home [data-pane="heures"]'); await pg.waitForTimeout(300);
 const cards = await pg.$$eval('#todayPane .card h2', h => h.map(x => x.textContent)); console.log('heures cards', cards);
-console.log('legend run', (await pg.locator('#todayPane .card').nth(2).locator('.mleg').innerText()).replace(/\s+/g, ' '));
+console.log('legend run', (await pg.locator('#todayPane .card').nth(3).locator('.mleg').innerText()).replace(/\s+/g, ' '));
 await pg.screenshot({ path: out + '/heures.png', fullPage:true });
-const mus = (await pg.locator('#todayPane .card').nth(3).innerText()).replace(/\s+/g, ' '); console.log('muscu', mus.slice(0, 200));
+const h7 = async () => (await pg.locator('#h7').innerText()).replace(/\s+/g, ' ');
+let g = await h7(); console.log('7 jours', g);
+assert(await pg.locator('#h7 [data-h7]').count() === 7 && /4h44/.test(await pg.locator('#todayPane .pane-num').innerText()) && Math.abs(await pg.evaluate(() => { const t = todayISO(); return sportSessions().filter(x => x.date >= addDays(t, -6) && x.date <= t).reduce((s, x) => s + x.min, 0); }) - 284) < 1, 'graphique du haut : 7 jours, même total que la tuile');
+assert(/Vélo 1h01/.test(g) && /Muscu 0h42/.test(g) && /Natation 1h21/.test(g) && /Course 1h40/.test(g), 'légende : temps par sport');
+await pg.tap('[data-h7="2026-10-27"]'); g = await h7(); assert(/SS 1h01/.test(g) && /Natation 0h46/.test(g) && await pg.locator('[data-h7="2026-10-27"] .h7b i').count() === 2, 'jour touché : ses 2 séances');
+await pg.tap('[data-h7="2026-10-29"]'); assert(/Pas de séance ce jour-là/.test(await h7()), 'jour de repos');
+await pg.tap('[data-h7="2026-10-27"]'); await pg.locator('#h7').screenshot({ path: out + '/h7-dark.png' });
+const mus = (await pg.locator('#todayPane .card').nth(4).innerText()).replace(/\s+/g, ' '); console.log('muscu', mus.slice(0, 200));
 assert(/Muscu · renfo/i.test(mus) && /0h42/.test(mus) && /1 séance\b/.test(mus), 'volet Heures : carte Muscu (temps et séances ≥ 20 min)');
 const wk = await pg.evaluate(() => { const w = weekCount(); return { w, st: strengthSessions().filter(x => x.date >= monday(todayISO()) && x.min >= STRENGTH_MIN).length }; }); console.log('semaine', JSON.stringify(wk));
 assert(wk.st >= 1 && wk.w.done >= wk.st && wk.w.total >= wk.st, 'Programme : la muscu de 20 min et plus compte dans les séances de la semaine');

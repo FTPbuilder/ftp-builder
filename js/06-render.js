@@ -341,12 +341,32 @@ function sportHoursRolling(){
   const sum = (from, to) => ss.filter(x => x.date >= from && x.date <= to).reduce((s, x) => s + x.min, 0)/60;
   return { cur: sum(a, t), prev: sum(b, addDays(a, -1)) };
 }
+// graphique du haut : 7 derniers jours (même fenêtre que la tuile), une barre par jour empilée par sport ; toucher un jour liste ses séances
+const H7 = [['bike', 'Vélo', '#eb6834'], ['swim', 'Natation', '#2a78d6'], ['run', 'Course', '#1baf7a'], ['strength', 'Muscu', '#7a5cd6'], ['other', 'Autres', '#d9558f']];
+const h7Of = sp => H7.some(k => k[0] === sp) ? sp : 'other';
+let H7_DAY = null;
+function hours7HTML(ss = sportSessions()){
+  const t = todayISO(), days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6)), xs = ss.filter(x => x.date >= days[0] && x.date <= t);
+  const sum = a => a.reduce((s, x) => s + x.min, 0)/60, on = d => xs.filter(x => x.date === d);
+  if (!xs.length) return '<div class="card" id="h7"><b>7 derniers jours</b><p class="muted small" style="margin:6px 0 0">Aucune séance sur les 7 derniers jours.</p></div>';
+  const sel = days.includes(H7_DAY) ? H7_DAY : [...days].reverse().find(d => on(d).length), mx = Math.max(...days.map(d => sum(on(d)))), H = 110;
+  const col = Object.fromEntries(H7.map(([k, , c]) => [k, c])), D = d => ['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'][parseD(d).getDay()];
+  const bars = days.map(d => { const a = on(d), h = sum(a);
+    const seg = H7.map(([k, , c]) => [c, sum(a.filter(x => h7Of(x.sport) === k))]).filter(x => x[1]).reverse(); // empilé dans l'ordre de la légende, de bas en haut
+    return `<button type="button" class="h7d${d === sel ? ' on' : ''}" data-h7="${d}" aria-pressed="${d === sel}" aria-label="${fmtDate(d)} : ${h ? fmtHM(h) : 'repos'}"><span class="h7v num">${h ? fmtHM(h) : ''}</span><span class="h7b">${seg.length ? seg.map(([c, v]) => `<i style="height:${Math.max(3, v/mx*H).toFixed(1)}px;background:${c}"></i>`).join('') : '<i class="z"></i>'}</span><span class="h7l">${d === t ? 'auj.' : D(d)}</span></button>`; }).join('');
+  const leg = H7.map(([k, l, c]) => [l, c, sum(xs.filter(x => h7Of(x.sport) === k))]).filter(x => x[2]).map(([l, c, v]) => `<span><i style="background:${c}"></i>${l} <b class="num" style="color:var(--text)">${fmtHM(v)}</b></span>`).join('');
+  const list = on(sel).sort((a, b) => a.ts - b.ts).map(x => `<div class="hist"><i class="h7p" style="background:${col[h7Of(x.sport)]}"></i><div style="flex:1;min-width:0">${esc(x.name || 'Séance')}</div><b class="num small">${fmtHM(x.min/60)}</b></div>`).join('');
+  return `<div class="card" id="h7"><b>7 derniers jours</b> <span class="tiny muted">hors vélotaf et marche</span>
+    <div class="h7">${bars}</div><div class="mleg" style="gap:4px 14px">${leg}</div>
+    <div class="h7list"><div class="small" style="font-weight:600">${fmtDate(sel)}</div>${list || '<p class="muted small" style="margin:6px 0 0">Pas de séance ce jour-là.</p>'}</div></div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-h7]'); if (!b) return; H7_DAY = b.dataset.h7; $('#h7').outerHTML = hours7HTML(); document.querySelector(`[data-h7="${H7_DAY}"]`)?.focus({ preventScroll: true }); });
 function sportHoursHTML(){
   const N = 12, w0 = addDays(monday(todayISO()), -7*(N-1)), ss = sportSessions();
   const weeks = Array.from({ length:N }, (_, i) => addDays(w0, 7*i));
   const xl = weeks.map((w, i) => [i, i % 3 === 1 ? fmtShort(w).replace(/\.$/, '') : '']).filter(x => x[1]);
   const COL = { t:'var(--accent)', k:'var(--z2)', p:'var(--z3)' };
-  let h = `<p class="tiny muted" style="margin:0 0 10px">12 dernières semaines · hors vélotaf et marche, muscu et autres sports compris. Les trois courbes sont à leur propre échelle : seule leur évolution se compare.</p>`;
+  let h = hours7HTML(ss) + `<p class="tiny muted" style="margin:14px 0 10px">12 dernières semaines · hors vélotaf et marche, muscu et autres sports compris. Les trois courbes sont à leur propre échelle : seule leur évolution se compare.</p>`;
   for (const [sp, S3] of Object.entries(SPORTS3)) {
     const rows = weeks.map(w => { const xs = ss.filter(x => x.sport === sp && x.date >= w && x.date <= addDays(w, 6)); const min = xs.reduce((s, x) => s + x.min, 0), km = xs.reduce((s, x) => s + x.km, 0);
       const px = sp === 'bike' ? xs.filter(x => x.ext && x.km) : xs.filter(x => x.km); const pm = px.reduce((s, x) => s + x.min, 0), pk = px.reduce((s, x) => s + x.km, 0);

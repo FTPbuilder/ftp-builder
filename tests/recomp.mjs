@@ -95,9 +95,9 @@ await pg.tap('#rcSave'); await pg.waitForTimeout(200);
 assert(/Séance recomposée/.test(await pg.locator('#dlg').innerText()), 'fiche : séance recomposée enregistrée');
 await pg.locator('#dlg').screenshot({ path:'recomp-saved.png' });
 await pg.tap('[data-close]'); await pg.waitForTimeout(100);
-const trk = await pg.locator('#todayPane .card').nth(1).innerText();
+const trk = await pg.locator('#todayPane .card').nth(2).innerText();
 assert(/Progression par bloc/.test(trk) && /200 m · rapide · pull · plaquettes/.test(trk), 'suivi « Progression par bloc » sur la carte natation');
-await pg.locator('#todayPane .card').nth(1).screenshot({ path:'recomp-card.png' });
+await pg.locator('#todayPane .card').nth(2).screenshot({ path:'recomp-card.png' });
 const st = await pg.evaluate(() => JSON.parse(localStorage.getItem('ftpb_state_v1')).recomp);
 assert(Object.keys(st).length === 2 && st['w:2026-11-03T05:57:39.000Z'].sum.length >= 16, 'recomposition sauvegardée dans l\'état');
 // course : allure arrondie correctement (239,7 s/km -> 4'00) et écart à la cible affiché
