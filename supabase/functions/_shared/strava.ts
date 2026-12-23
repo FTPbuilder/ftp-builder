@@ -39,6 +39,7 @@ export const OTHERS: Record<string, string> = {
   Run: "Course à pied", TrailRun: "Trail", VirtualRun: "Course (tapis)",
   Swim: "Natation", OpenWaterSwim: "Natation eau libre",
   WeightTraining: "Renforcement musculaire", HighIntensityIntervalTraining: "HIIT",
+  Soccer: "Football", Tennis: "Tennis", Padel: "Padel", Squash: "Squash", Badminton: "Badminton", Pickleball: "Pickleball", Basketball: "Basket",
 };
 const LAPS: Record<string, string> = { Run: "run", TrailRun: "run", VirtualRun: "run", Swim: "swim", OpenWaterSwim: "swim" };
 export const sportOf = (a: Record<string, unknown>) => String(a.sport_type ?? a.type ?? "");

@@ -320,6 +320,7 @@ function batterySVG(v, w = 132){
 /* ----- Heures de sport (hors vélotaf et marche) ----- */
 // muscu / renfo / HIIT : séances Santé, Strava ou Intervals.icu rangées en « strength » (comptées dans les heures et, dès 20 min, dans les séances)
 const STRENGTH_MIN = 20;
+const otherIcon = type => /foot|soccer|futsal/i.test(type || '') ? '⚽' : /tennis|padel|squash|badminton|pickle/i.test(type || '') ? '🎾' : /basket/i.test(type || '') ? '🏀' : '⏱️';
 const strengthSessions = () => sportSessions().filter(x => x.sport === 'strength');
 const SPORTS3 = { bike:{ l:'Vélo', ic:'🚴' }, swim:{ l:'Natation', ic:'🏊' }, run:{ l:'Course à pied', ic:'🏃' } };
 const fmtH = h => (Math.round(h*10)/10).toFixed(1).replace('.', ',');
@@ -345,7 +346,7 @@ function sportHoursHTML(){
   const weeks = Array.from({ length:N }, (_, i) => addDays(w0, 7*i));
   const xl = weeks.map((w, i) => [i, i % 3 === 1 ? fmtShort(w).replace(/\.$/, '') : '']).filter(x => x[1]);
   const COL = { t:'var(--accent)', k:'var(--z2)', p:'var(--z3)' };
-  let h = `<p class="tiny muted" style="margin:0 0 10px">12 dernières semaines · hors vélotaf et marche, muscu comprise. Les trois courbes sont à leur propre échelle : seule leur évolution se compare.</p>`;
+  let h = `<p class="tiny muted" style="margin:0 0 10px">12 dernières semaines · hors vélotaf et marche, muscu et autres sports compris. Les trois courbes sont à leur propre échelle : seule leur évolution se compare.</p>`;
   for (const [sp, S3] of Object.entries(SPORTS3)) {
     const rows = weeks.map(w => { const xs = ss.filter(x => x.sport === sp && x.date >= w && x.date <= addDays(w, 6)); const min = xs.reduce((s, x) => s + x.min, 0), km = xs.reduce((s, x) => s + x.km, 0);
       const px = sp === 'bike' ? xs.filter(x => x.ext && x.km) : xs.filter(x => x.km); const pm = px.reduce((s, x) => s + x.min, 0), pk = px.reduce((s, x) => s + x.km, 0);
@@ -377,6 +378,13 @@ function sportHoursHTML(){
       <p class="tiny muted" style="margin:6px 0 0">Muscu, renfo et HIIT : tout le temps compte dans les heures de sport ; une séance d'au moins ${STRENGTH_MIN} min compte aussi dans tes séances de la semaine.</p>
       <h3 style="margin:14px 0 2px;font-size:14px">Dernières séances</h3>${recent.map(x => `<div class="hist"><div style="flex:1;min-width:0"><b>${fmtDate(x.date)}</b><div class="tiny muted">${esc(x.name || 'Renfo')}${x.min < STRENGTH_MIN ? ` · moins de ${STRENGTH_MIN} min, hors séances` : ''}</div></div><b class="num small">${fmtDur(Math.round(x.min*60))}</b></div>`).join('')}`)
       + `</div>`;
+  }
+  { // foot, tennis, yoga… : déjà dans le total des heures, montrés ici pour qu'on les retrouve
+    const xs = ss.filter(x => !SPORTS3[x.sport] && x.sport !== 'strength' && x.date >= w0).sort((a, b) => a.ts - b.ts);
+    if (xs.length) { const sum = a => a.reduce((s, x) => s + x.min, 0)/60, wk = monday(todayISO());
+      h += `<div class="card"><div class="row between"><h2>⚽ Autres sports</h2><span class="muted small num">${fmtHM(sum(xs))}</span></div>
+      <p class="tiny muted" style="margin:0 0 4px">Foot, tennis, yoga… : comptés dans tes heures de sport. Cette semaine : <b class="num" style="color:var(--text)">${fmtHM(sum(xs.filter(x => x.date >= wk)))}</b></p>
+      ${xs.slice(-5).reverse().map(x => `<div class="hist"><div style="flex:1;min-width:0"><b>${fmtDate(x.date)}</b><div class="tiny muted">${otherIcon(x.name)} ${esc(x.name || 'Séance')}${x.hr ? ` · ${x.hr} bpm` : ''}</div></div><b class="num small">${fmtDur(Math.round(x.min*60))}</b></div>`).join('')}</div>`; }
   }
   return h;
 }
@@ -824,7 +832,7 @@ document.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== '
 function wRow(e){
   const w = e.w, km = +w.distance_km || 0, t = new Date(w.start_at);
   const dist = km ? (e.sport === 'swim' ? ` · ${Math.round(km * 1000)} m` : ` · ${km.toFixed(1).replace('.', ',')} km`) : '';
-  return `<div class="hist" data-dayitem="${esc('w:' + w.start_at)}" data-day="${e.date}" style="cursor:pointer"><div style="flex:1;min-width:0"><b>${{ swim:'🏊', run:'🏃', strength:'🏋️', walk:'🚶', mobility:'🧘', bike:'🚴' }[e.sport] || '⏱️'} ${esc(w.type || 'Séance')}</b><div class="tiny muted">${fmtDate(e.date)} · ${t.getHours()}h${pad(t.getMinutes())} · ${fmtDur((+w.duration_min || 0) * 60)}${dist}${w.avg_hr ? ` · ${Math.round(w.avg_hr)} bpm` : ''}${e.tss ? ` · TSS ~${e.tss}` : ''}</div></div></div>`;
+  return `<div class="hist" data-dayitem="${esc('w:' + w.start_at)}" data-day="${e.date}" style="cursor:pointer"><div style="flex:1;min-width:0"><b>${{ swim:'🏊', run:'🏃', strength:'🏋️', walk:'🚶', mobility:'🧘', bike:'🚴' }[e.sport] || otherIcon(w.type)} ${esc(w.type || 'Séance')}</b><div class="tiny muted">${fmtDate(e.date)} · ${t.getHours()}h${pad(t.getMinutes())} · ${fmtDur((+w.duration_min || 0) * 60)}${dist}${w.avg_hr ? ` · ${Math.round(w.avg_hr)} bpm` : ''}${e.tss ? ` · TSS ~${e.tss}` : ''}</div></div></div>`;
 }
 function actRow(a){
   const pl = a.planId ? S.plan.find(s=>s.id===a.planId) : null;
@@ -907,7 +915,7 @@ function dayItems(d){
     const sp = e.sport, ref = 'w:' + e.w.start_at, taf = sp === 'bike' && isVelotafW(e.w);
     const inSS = ['bike', 'swim', 'run'].includes(sp) && !taf && (+e.w.duration_min || 0) > 1; // fiche « séance » : vélo, nat, course uniquement
     items.push({ key: ref, ts: Math.floor(Date.parse(e.w.start_at)/1000), prio: sp === 'bike' ? (taf ? 5 : Health.bikeIndoor(e.w) ? 0 : 2) : 3,
-      ic: SPORTS3[sp]?.ic || { strength:'🏋️', walk:'🚶', mobility:'🧘' }[sp] || '⏱️', l: taf ? 'Vélotaf' : e.w.type || 'Séance',
+      ic: SPORTS3[sp]?.ic || { strength:'🏋️', walk:'🚶', mobility:'🧘' }[sp] || otherIcon(e.w.type), l: taf ? 'Vélotaf' : e.w.type || 'Séance',
       open: () => inSS ? sportSessionDlg(ref) : openDlg(`<span class="muted small">${fmtDate(d)} · ${esc(e.w.source || '')}</span><h2 style="margin:6px 0">${esc(e.w.type)}</h2><div class="grid4" style="margin:8px 0">${[['Durée', e.w.duration_min ? fmtDur(e.w.duration_min*60) : '—'], ['Distance', e.w.distance_km ? (+e.w.distance_km).toFixed(1).replace('.', ',') + ' km' : '—'], ['FC moy.', e.w.avg_hr ? Math.round(e.w.avg_hr) + ' bpm' : '—'], ['TSS', '~' + e.tss]].map(([l, v]) => `<div class="kpi"><div class="v num" style="font-size:22px">${v}</div><div class="l">${l}</div></div>`).join('')}</div><p class="tiny muted">Activité Apple Santé / Intervals.icu, comptée dans ta forme et ta fatigue.</p>`) });
   }
   items.sort((x, y) => x.ts - y.ts || x.prio - y.prio);
