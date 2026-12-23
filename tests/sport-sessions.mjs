@@ -29,11 +29,11 @@ await pg.addInitScript(() => {
 await pg.goto(new URL('../index.html', import.meta.url).href);
 await pg.waitForTimeout(300);
 await pg.tap('.home [data-pane="heures"]'); await pg.waitForTimeout(300);
-for (const n of [1,2]) console.log('liste', n, (await pg.locator('#todayPane .card').nth(n).locator('[data-ssess]').allInnerTexts()).map(t => t.replace(/\s+/g,' ')));
+for (const n of [2,3]) console.log('liste', n, (await pg.locator('#todayPane .card').nth(n).locator('[data-ssess]').allInnerTexts()).map(t => t.replace(/\s+/g,' ')));
 await pg.screenshot({ path:'sessions-list.png', fullPage:true });
-await pg.locator('#todayPane .card').nth(1).locator('[data-ssess]').first().tap(); await pg.waitForTimeout(300);
+await pg.locator('#todayPane .card').nth(2).locator('[data-ssess]').first().tap(); await pg.waitForTimeout(300);
 console.log('fiche', (await pg.locator('#dlg').innerText()).replace(/\s+/g,' ').slice(0, 600));
 await pg.locator('#dlg').screenshot({ path:'session-dlg.png' });
-await pg.tap('[data-close]'); await pg.locator('#todayPane .card').nth(0).locator('[data-ssess]').first().tap(); await pg.waitForTimeout(300);
+await pg.tap('[data-close]'); await pg.locator('#todayPane .card').nth(1).locator('[data-ssess]').first().tap(); await pg.waitForTimeout(300);
 console.log('vélo ->', (await pg.locator('#dlg h2').first().innerText()));
 console.log('errs', errs); await b.close();
