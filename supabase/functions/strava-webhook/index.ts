@@ -33,7 +33,10 @@ Deno.serve(async (req) => {
       }
       if (ev.object_type === "activity" && ev.aspect_type === "delete") {
         const tk = await accessTokenFor(db, { athlete_id: ev.owner_id });
-        if (tk) await db.from("strava_inbox").delete().eq("user_id", tk.user_id).eq("strava_id", ev.object_id).eq("imported", false);
+        if (tk) {
+          await db.from("strava_inbox").delete().eq("user_id", tk.user_id).eq("strava_id", ev.object_id).eq("imported", false);
+          await db.from("strength_sessions").delete().eq("user_id", tk.user_id).eq("strava_id", ev.object_id);
+        }
       }
     } catch (e) { console.error("webhook", e); }
   })();
