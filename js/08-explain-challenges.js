@@ -189,7 +189,7 @@ function chEditDlg(id){
     <div class="row between tiny muted"><span>${fmtShort(last30[0])}</span><span>30 derniers jours</span><span>aujourd'hui</span></div>
     <h3 style="margin-top:16px">Ce que tu as fait</h3>
     <div>${days.length ? days.slice(0, chShowAll ? days.length : 14).map(d => `<div class="hist" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>${fmtDate(d)}</b>
-        ${byDay[d]?.length ? `<div class="tiny muted">${byDay[d].sort((x, y) => x.ts - y.ts).map(e => `${e.v < 0 ? '' : '+'}${fmtCh(c, e.v)} ${e.late ? 'ajouté après coup' : `à ${hm(e.ts)}`}`).join(' · ')}</div>` : '<div class="tiny muted">total du jour (saisi avant l\'horodatage)</div>'}</div>
+        ${byDay[d]?.length ? `<div class="tiny muted">${byDay[d].sort((x, y) => x.ts - y.ts).map(e => `${e.v < 0 ? '' : '+'}${fmtCh(c, e.v)} ${e.ref ? `lu dans « ${esc(e.name || 'séance de renfo')} »` : e.late ? 'ajouté après coup' : `à ${hm(e.ts)}`}`).join(' · ')}</div>` : '<div class="tiny muted">total du jour (saisi avant l\'horodatage)</div>'}</div>
         <b class="num">${fmtCh(c, c.entries[d])}</b></div>`).join('') + (days.length > 14 && !chShowAll ? `<button class="btn ghost more" id="chMore">+ Découvrir (${days.length} jours)</button>` : '')
       : '<p class="muted small">Aucune saisie pour l’instant.</p>'}</div>
     <details style="margin-top:14px"><summary class="small" style="cursor:pointer;font-weight:600">Corriger ou modifier l'objectif</summary>

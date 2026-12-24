@@ -46,6 +46,26 @@ export const sportOf = (a: Record<string, unknown>) => String(a.sport_type ?? a.
 export const isOther = (a: Record<string, unknown>) => sportOf(a) in OTHERS;
 const kmh = (v: unknown) => (v != null && Number(v) > 0 ? +(Number(v) * 3.6).toFixed(1) : null);
 
+// détail d'une séance de renfo (texte écrit par Hevy dans la description Strava) -> strength_sessions, lu par l'app pour les défis (js/23-renfo.js)
+const STRENGTH = new Set(["WeightTraining", "HighIntensityIntervalTraining"]);
+async function keepStrength(db: SupabaseClient, token: string, user_id: string, a: Record<string, unknown>, type: string, budget: { laps: number }) {
+  if (!STRENGTH.has(type)) return;
+  const start = new Date(String(a.start_date));
+  try {
+    let d = a;
+    if (a.description === undefined) { // résumé de liste (synchro manuelle) : description absente, on lit l'activité, séances récentes seulement
+      if (Date.now() - start.getTime() > 14 * 86400000 || budget.laps <= 0) return;
+      budget.laps--;
+      const r = await fetch(`https://www.strava.com/api/v3/activities/${a.id}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!r.ok) return;
+      d = await r.json();
+    }
+    const { error } = await db.from("strength_sessions").upsert({ user_id, strava_id: Number(a.id), start_at: start.toISOString(), name: String(d.name ?? "").slice(0, 120),
+      description: String(d.description ?? "").slice(0, 8000), updated_at: new Date().toISOString() });
+    if (error) console.error("strength_sessions", error);
+  } catch (e) { console.error("strength_sessions", e); } // la séance elle-même est importée quand même
+}
+
 // séance course / trail / natation / renfo / HIIT (résumé Strava suffisant) -> health_workouts ; intervalles course/natation -> workout_laps
 export async function ingestOther(db: SupabaseClient, token: string, user_id: string, a: Record<string, unknown>, budget = { laps: 99 }) {
   const type = sportOf(a);
@@ -61,6 +81,7 @@ export async function ingestOther(db: SupabaseClient, token: string, user_id: st
   // même séance déjà là (montre via Apple Santé, Intervals.icu) à ±5 min : on complète seulement les champs vides
   const { data: near } = await db.from("health_workouts").select("*").eq("user_id", user_id)
     .gte("start_at", new Date(s.getTime() - 300000).toISOString()).lte("start_at", new Date(s.getTime() + 300000).toISOString());
+  await keepStrength(db, token, user_id, a, type, budget);
   let added = false;
   if (near && near.length) {
     const o = near[0] as Record<string, unknown>, patch: Record<string, unknown> = {};

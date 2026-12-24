@@ -25,6 +25,7 @@ const Health = (() => {
     H.token = t.data && t.data.length ? { last: t.data[0].last_used_at } : null;
     H.loadedAt = Date.now();
     persist();
+    try { await Renfo.load(sb); } catch (e) { console.warn('renfo', e); } // exercices de renfo → défis
   }
   // fraîcheur des données de forme : quand ont-elles été relues, et de quand datent la dernière nuit et la dernière VFC / FC repos
   function freshness(){
