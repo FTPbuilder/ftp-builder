@@ -294,6 +294,7 @@ function challengesHTML(){
   });
   cards.push(Mobility.card());
   if (typeof Emom !== 'undefined') cards.push(Emom.card()); // chrono EMOM en échelle (js/23-emom.js)
+  if (typeof Prepa !== 'undefined') cards.push(Prepa.card()); // séance à deux façon Hyrox (js/23-prepa.js)
   if (!cards.some(x => x.id === DSEL)) DSEL = cards[0].id;
   return `<div class="card"><div class="row between" style="align-items:center"><h2 style="margin:0">Mes défis</h2><button class="btn sm primary" data-chnew>+ Nouveau défi</button></div>
     ${act.length ? '' : '<p class="small muted" style="margin:8px 0 0">Aucun défi en cours : lance-en un avec « + Nouveau défi ».</p>'}
