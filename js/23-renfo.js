@@ -68,5 +68,5 @@ const Renfo = (() => {
     const { data, error } = await sb.from('strength_sessions').select('strava_id, start_at, name, description').gte('start_at', addDays(todayISO(), -14)).order('start_at');
     if (!error && data?.length) applyAll(data);
   }
-  return { parse, apply, applyAll, load };
+  return { parse, apply, applyAll, load, amount };
 })();
