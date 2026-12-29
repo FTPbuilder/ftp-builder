@@ -53,6 +53,17 @@ await run({ ...ROW, description: TXT.replace('Série 2: 2min 0s', 'Série 2: 1mi
 // saisie manuelle
 await reset(); await pg.evaluate(() => chAdd('chaise', 4)); await run(ROW); eq(await day(), WANT, 'déjà saisi à la main : pas compté deux fois'); await run(ROW); eq((await day()).Chaise, 4, 'idem à la relecture');
 await reset(); await run(ROW); await pg.evaluate(D => { const c = FTPB.S.challenges.find(c => c.id === 'chaise'); chPut(c, D, -4, { ts: Date.now(), fix: true }); }, D); await run(ROW); eq((await day()).Chaise, 0, 'jour effacé à la main : la séance ne revient pas');
+// séries saisies une par une, les premières avant le lancement de Hevy (28 déc. : 2 + 1,5 + 1,5 min puis « Chaise » 5 min)
+const man = l => pg.evaluate(([l, t0]) => { const c = FTPB.S.challenges.find(c => c.id === 'sh-a'); for (const [m, v] of l) chPut(c, '2026-12-24', v, { ts: t0 + m*60000 }); }, [l, Date.parse(ROW.start_at)]);
+const dc = async () => (await day())['Défi chaise'];
+await reset(); await man([[-7, 1], [-3, 1.5], [1, 1.5]]); await run(ROW, 3); eq(await dc(), 4, 'séries saisies une par une autour de la séance : comptées une fois');
+await reset(); await man([[-3, 1.5]]); await run(ROW, 3); eq(await dc(), 4, 'une partie saisie à la main : seul le reste est ajouté');
+await reset(); await man([[2, 5]]); await run(ROW, 3); eq(await dc(), 5, 'plus saisi à la main que dans Hevy : rien de plus, rien de retiré');
+await reset(); await man([[-180, 2]]); await run(ROW, 3); eq(await dc(), 6, 'série faite 3 h avant : elle compte en plus');
+// l'inverse : séance déjà lue, puis saisie à la main
+let said = '', yes = false; pg.on('dialog', x => { said = x.message(); yes ? x.accept() : x.dismiss(); });
+await reset(); await run(ROW); await pg.evaluate(() => chAdd('sh-a', 2)); eq([await dc(), (await day()).Chaise, /Séance jambes.*4 min/.test(said)], [4, 4, true], 'saisie après lecture : demande, refus = rien ajouté');
+yes = true; await pg.evaluate(() => chAdd('sh-a', 2)); await run(ROW); eq([await dc(), (await day()).Chaise], [6, 6], 'saisie après lecture : accord = ajoutée');
 // garde-fous
 await reset(); await run({ ...ROW, strava_id: 1, start_at: '2026-12-23T10:55:05+00:00' }); eq(await pg.evaluate(() => FTPB.S.challenges.some(c => Object.keys(c.entries).length)), false, 'séance antérieure à la fonction ignorée');
 await reset(); await pg.evaluate(() => { FTPB.S.challenges[1].id = 'chaise~' + Date.now(); }); await run(ROW); eq((await day()).Chaise, 0, 'défi remis à zéro après la séance');

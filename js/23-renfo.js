@@ -2,9 +2,11 @@
 /* ============ Lecteur de séances de renfo → défis ============
    Hevy (ou une saisie à la main) écrit le détail de la séance dans la description Strava. Le webhook la range dans strength_sessions ;
    ici on la lit, on reconnaît les exercices et on ajoute reps ou minutes aux défis en cours du même exercice.
-   Chaque ajout porte ref = id Strava : relire la même séance n'ajoute rien, une séance corrigée n'ajoute que l'écart. */
+   Chaque ajout porte ref = id Strava : relire la même séance n'ajoute rien, une séance corrigée n'ajoute que l'écart.
+   Séries aussi saisies à la main : on garde le plus grand des deux totaux, jamais la somme. */
 const Renfo = (() => {
   const FROM = '2026-12-24'; // séances antérieures ignorées : leurs exercices ont déjà été saisis à la main
+  const BEFORE = 3600000, AFTER = 3*3600000; // saisies à la main d'1 h avant à 3 h après le début : ce sont les séries de la séance (Hevy est parfois lancé après les premières)
   // exercice → même clé que chKind() ; l'ordre compte (« split squat bulgare » avant « split squat » avant « squat »)
   const KINDS = [[/burpee/, 'burpees'], [/bulgar/, 'bulgares'], [/chaise(?! romaine)|wall ?sit/, 'chaise'], [/pompe|push[- ]?up/, 'pompes'],
     [/gainage|planche|plank/, 'gainage'], [/fente|lunge|split squat/, 'fentes'], [/squat/, 'squats']];
@@ -48,10 +50,14 @@ const Renfo = (() => {
       if (c.noLink) { const tw = all.filter(x => x.unit === c.unit && chKind(x) === chKind(c)); if (tw.some(x => !x.noLink) || tw[0] !== c) continue; }
       const v = amount(c, exs), mine = (c.log || []).filter(e => e.ref === ref);
       if (!mine.length) { if (!(v > 0)) continue;
-        // déjà saisi à la main après la séance, même quantité le même jour : on rattache la saisie au lieu de la compter deux fois
-        const m = (c.log || []).find(e => !e.ref && !e.fix && (e.ts >= ts || e.late) && iso(new Date(e.ts)) === d && Math.abs(e.v - v) < 0.01);
-        if (m) { m.ref = ref; m.name = row.name; done.push({ c, v: 0 }); continue; } }
-      const dv = +(v - mine.reduce((a, e) => a + e.v, 0)).toFixed(4); if (Math.abs(dv) < 0.01) continue;
+        // déjà saisi à la main (en une ou plusieurs fois) : on rattache ces saisies à la séance, seul ce qui manque sera ajouté
+        const man = (c.log || []).filter(e => !e.ref && !e.fix && e.v > 0 && iso(new Date(e.ts)) === d), one = man.find(e => (e.ts >= ts || e.late) && Math.abs(e.v - v) < 0.01);
+        let rest = v; // cov = part de la saisie qui correspond à la séance
+        for (const e of one ? [one] : man.filter(e => e.late || (e.ts >= ts - BEFORE && e.ts <= ts + AFTER)).sort((x, y) => x.ts - y.ts)) {
+          if (rest < 0.01) break;
+          e.ref = ref; e.name = row.name; e.cov = +Math.min(e.v, rest).toFixed(4); rest -= e.cov; mine.push(e); }
+        if (mine.length && rest < 0.01) { done.push({ c, v: 0 }); continue; } }
+      const dv = +(v - mine.reduce((a, e) => a + (e.cov ?? e.v), 0)).toFixed(4); if (Math.abs(dv) < 0.01) continue;
       // horodatage tiré de la séance : deux appareils créent la même ligne, la synchro n'en garde qu'une
       chPut(c, d, dv, { ts: ts + mine.length, ref, name: row.name }); done.push({ c, v: dv });
     }
@@ -68,5 +74,11 @@ const Renfo = (() => {
     const { data, error } = await sb.from('strength_sessions').select('strava_id, start_at, name, description').gte('start_at', addDays(todayISO(), -14)).order('start_at');
     if (!error && data?.length) applyAll(data);
   }
-  return { parse, apply, applyAll, load, amount };
+  // séance déjà lue qui a pu compter une saisie faite maintenant (ou après coup, pour le jour d) → { c, name, v }
+  function counted(cs, d, late){
+    for (const c of cs) { const l = (c.log || []).filter(e => e.ref && iso(new Date(e.ts)) === d && (late || Math.abs(Date.now() - e.ts) <= AFTER));
+      if (l.length) { const x = l[l.length - 1], v = l.filter(e => e.ref === x.ref).reduce((a, e) => a + (e.cov ?? e.v), 0); if (v > 0) return { c, name: x.name || 'séance de renfo', v }; } }
+    return null;
+  }
+  return { parse, apply, applyAll, load, amount, counted };
 })();

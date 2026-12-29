@@ -167,6 +167,8 @@ function chAdd(id, v, day){
   if (!/^\d{4}-\d\d-\d\d$/.test(t) || t > now || t < c.start) return toast(`Choisis un jour entre le ${fmtShort(c.start)} et aujourd'hui`);
   // jour passé : horodaté à midi ce jour-là (+ quelques ms : la synchro distingue deux ajouts identiques)
   const ts = late ? Date.parse(t + 'T12:00:00') + Date.now() % 3600000 : Date.now(), tw = c.noLink ? [] : chTwins(c, t), x0 = late ? { ts, late: true } : { ts };
+  const dup = Renfo.counted([c, ...tw], t, late); // l'inverse : la séance Hevy est déjà passée, la saisie ferait doublon
+  if (dup && !confirm(`« ${dup.name} » a déjà compté ${fmtCh(dup.c, dup.v)}${c.unit === 'min' ? '' : ' reps'} dans « ${dup.c.name} ». Ajouter quand même ${fmtCh(c, v)} en plus ?`)) return toast('Rien ajouté : déjà compté');
   CH_DAY = null;
   chPut(c, t, v, { ...x0 }); // journal horodaté : qui voit « +50 à 12:51 »
   for (const x of tw) chPut(x, t, v, { ...x0, from: c.id });
