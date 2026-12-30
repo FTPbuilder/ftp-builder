@@ -107,12 +107,13 @@ function challenges(){
 }
 const activeChallenges = () => challenges().filter(c => !c.archived);
 const CH_UNIT = { squats:'squats', reps:'répétitions', min:'de chaise' };
-const chTotal = c => Object.values(c.entries).reduce((a,b)=>a+b,0);
+const chDays = c => c.sport ? SportCh.days(c) : c.entries; // défi de sport : séances importées + saisies à la main
+const chTotal = c => Object.values(chDays(c)).reduce((a,b)=>a+b,0);
 // minutes affichées en min + s (1,5 → « 1 min 30 »), au-delà d'une heure en h + min
 function fmtMinSec(v){ const neg = v < 0, t = Math.round(Math.abs(v)*60), m = Math.floor(t/60), s = t % 60;
   const r = m >= 60 ? `${Math.floor(m/60)} h ${pad(m % 60)}` : m && s ? `${m} min ${pad(s)}` : m ? `${m} min` : `${s} s`;
   return (neg ? '−' : '') + r; }
-const fmtCh = (c, v) => c.unit === 'min' ? fmtMinSec(v) : Math.round(v).toLocaleString('fr-FR');
+const fmtCh = (c, v) => c.unit === 'min' ? fmtMinSec(c.sport ? Math.round(v) : v) : c.unit === 'km' ? `${v.toLocaleString('fr-FR', { maximumFractionDigits: c.sport === 'swim' ? 2 : 1 })} km` : Math.round(v).toLocaleString('fr-FR');
 // lit une durée saisie : champs minutes + secondes, ou texte « 1:30 », « 1'30 », « 1 min 30 », « 1m30s » ; renvoie des minutes
 function chParseMin(mRaw, sRaw = ''){
   const m = String(mRaw || '').trim().toLowerCase(), sTxt = String(sRaw || '').trim();
@@ -125,18 +126,18 @@ function chParseMin(mRaw, sRaw = ''){
 // champ de saisie d'un défi : minutes + secondes pour les défis en minutes, un nombre sinon
 const chInputHTML = (c, id, h = 32) => c.unit === 'min'
   ? `<span class="row" style="gap:4px;flex-wrap:nowrap;align-items:center"><input type="text" inputmode="numeric" id="${id}" placeholder="min" aria-label="Minutes" style="width:52px;min-height:${h}px;padding:4px 8px"><span class="small muted">:</span><input type="text" inputmode="numeric" id="${id}s" placeholder="s" maxlength="2" aria-label="Secondes" style="width:46px;min-height:${h}px;padding:4px 8px"></span>`
-  : `<input type="text" inputmode="decimal" id="${id}" placeholder="nb" style="width:76px;min-height:${h}px;padding:4px 8px">`;
+  : `<input type="text" inputmode="decimal" id="${id}" placeholder="${c.unit === 'km' ? 'km' : 'nb'}" style="width:76px;min-height:${h}px;padding:4px 8px">`;
 const chEl = id => document.getElementById(id); // getElementById : les ids de défi contiennent « ~ », invalide dans un sélecteur CSS
 const chReadInput = (c, id) => c.unit === 'min' ? chParseMin(chEl(id)?.value, chEl(id+'s')?.value) : parseFloat(String(chEl(id)?.value || '').replace(',','.'));
 function archivedChallengesHTML(){
   const arch = challenges().filter(c => c.archived);
   if (!arch.length) return '';
-  return `<div class="card"><h2>Défis archivés</h2>${arch.map(c => `<div class="hist" data-chedit="${c.id}" role="button" tabindex="0" style="cursor:pointer"><div style="flex:1"><b>${esc(c.name)}</b><div class="tiny muted">Du ${fmtShort(c.start)} au ${fmtShort(c.archived)} · ${Object.values(c.entries).filter(v => v > 0).length} jours actifs</div></div><span class="chip num">${fmtCh(c, chTotal(c))} ${c.unit === 'min' ? '' : CH_UNIT[c.unit] || ''}</span></div>`).join('')}</div>`;
+  return `<div class="card"><h2>Défis archivés</h2>${arch.map(c => `<div class="hist" data-chedit="${c.id}" role="button" tabindex="0" style="cursor:pointer"><div style="flex:1"><b>${esc(c.name)}</b><div class="tiny muted">Du ${fmtShort(c.start)} au ${fmtShort(c.archived)} · ${Object.values(chDays(c)).filter(v => v > 0).length} jours actifs</div></div><span class="chip num">${fmtCh(c, chTotal(c))} ${c.unit !== 'reps' && c.unit !== 'squats' ? '' : CH_UNIT[c.unit] || ''}</span></div>`).join('')}</div>`;
 }
 // défis jumeaux : deux défis du même exercice en cours (ex. « Chaise » perso et « Défi chaise » entre amis) reçoivent les mêmes saisies
 const CH_KW = [[/burpee/, 'burpees'], [/bulgare/, 'bulgares'], [/chaise/, 'chaise'], [/gainage|planche/, 'gainage'], [/fente/, 'fentes'], [/pompe/, 'pompes'], [/squat/, 'squats']];
 const chNorm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-function chKind(c){ const n = chNorm(c.name), base = String(c.id).split('~')[0];
+function chKind(c){ if (c.sport) return 'sport:' + c.sport; const n = chNorm(c.name), base = String(c.id).split('~')[0];
   for (const [re, k] of CH_KW) if (re.test(n) || base === k) return k;
   return 'n:' + n; }
 const chTwins = (c, d = todayISO()) => activeChallenges().filter(x => x !== c && !x.noLink && x.unit === c.unit && chKind(x) === chKind(c) && d >= x.start && d <= x.end);
@@ -165,43 +166,45 @@ function chAdd(id, v, day){
   const c = challenges().find(x => x.id === id); if (!c || !(v > 0)) return toast(c?.unit === 'min' ? 'Indique une durée (min et/ou s)' : 'Indique un nombre');
   const now = todayISO(), t = day || now, late = t !== now;
   if (!/^\d{4}-\d\d-\d\d$/.test(t) || t > now || t < c.start) return toast(`Choisis un jour entre le ${fmtShort(c.start)} et aujourd'hui`);
+  if (c.sport) { const a = SportCh.days(c) && c.auto[t] || 0; if (a > 0) return toast(`Déjà ${fmtCh(c, a)} lus dans tes séances ce jour-là. Pour en ajouter : Détail › Corriger.`); }
   // jour passé : horodaté à midi ce jour-là (+ quelques ms : la synchro distingue deux ajouts identiques)
   const ts = late ? Date.parse(t + 'T12:00:00') + Date.now() % 3600000 : Date.now(), tw = c.noLink ? [] : chTwins(c, t), x0 = late ? { ts, late: true } : { ts };
   const dup = Renfo.counted([c, ...tw], t, late); // l'inverse : la séance Hevy est déjà passée, la saisie ferait doublon
-  if (dup && !confirm(`« ${dup.name} » a déjà compté ${fmtCh(dup.c, dup.v)}${c.unit === 'min' ? '' : ' reps'} dans « ${dup.c.name} ». Ajouter quand même ${fmtCh(c, v)} en plus ?`)) return toast('Rien ajouté : déjà compté');
+  if (dup && !confirm(`« ${dup.name} » a déjà compté ${fmtCh(dup.c, dup.v)}${c.unit === 'reps' ? ' reps' : ''} dans « ${dup.c.name} ». Ajouter quand même ${fmtCh(c, v)} en plus ?`)) return toast('Rien ajouté : déjà compté');
   CH_DAY = null;
   chPut(c, t, v, { ...x0 }); // journal horodaté : qui voit « +50 à 12:51 »
   for (const x of tw) chPut(x, t, v, { ...x0, from: c.id });
-  save(); render(); toast(`+${fmtCh(c, v)} ${CH_UNIT[c.unit] || c.unit}${late ? ` le ${fmtShort(t)}` : ''} 💪${tw.length ? ` · aussi dans ${tw.map(x => `« ${x.name} »`).join(', ')}` : ''}`);
+  save(); render(); toast(`+${fmtCh(c, v)}${c.sport ? '' : ' ' + (CH_UNIT[c.unit] || c.unit)}${late ? ` le ${fmtShort(t)}` : ''} 💪${tw.length ? ` · aussi dans ${tw.map(x => `« ${x.name} »`).join(', ')}` : ''}`);
 }
 // détail d'un défi : chiffres clés, 30 derniers jours, journal jour par jour avec l'heure de chaque ajout, corrections
 function chEditDlg(id){
   const c = challenges().find(x => x.id === id); if (!c) return;
-  const t = todayISO(), days = Object.keys(c.entries).filter(d => c.entries[d] > 0).sort().reverse();
+  const t = todayISO(), E = chDays(c), days = Object.keys(E).filter(d => E[d] > 0).sort().reverse();
   const done = chTotal(c), active = days.length;
-  let streak = 0; for (let d = c.entries[t] > 0 ? t : addDays(t, -1); c.entries[d] > 0; d = addDays(d, -1)) streak++;
-  const best = days.reduce((m, d) => c.entries[d] > (c.entries[m] || 0) ? d : m, null);
-  const last30 = Array.from({ length: 30 }, (_, i) => addDays(t, i - 29)), max30 = Math.max(1, ...last30.map(d => c.entries[d] || 0));
+  let streak = 0; for (let d = E[t] > 0 ? t : addDays(t, -1); E[d] > 0; d = addDays(d, -1)) streak++;
+  const best = days.reduce((m, d) => E[d] > (E[m] || 0) ? d : m, null);
+  const last30 = Array.from({ length: 30 }, (_, i) => addDays(t, i - 29)), max30 = Math.max(c.sport ? 0.1 : 1, ...last30.map(d => E[d] || 0));
   const byDay = {}; for (const e of c.log || []) { const d = iso(new Date(e.ts)); (byDay[d] ||= []).push(e); }
   const hm = ts => { const x = new Date(ts); return `${pad(x.getHours())}:${pad(x.getMinutes())}`; };
   const kpi = (v, l) => `<div class="kpi"><div class="v num" style="font-size:22px">${v}</div><div class="l">${l}</div></div>`;
   openDlg(`<span class="muted small">Du ${fmtShort(c.start)} au ${fmtShort(c.end)}</span><h2 style="margin:4px 0 10px">${esc(c.name)}</h2>
-    <div class="grid4">${kpi(fmtCh(c, done), `sur ${fmtCh(c, c.target)}`)}${kpi(active, `jour${active > 1 ? 's' : ''} actif${active > 1 ? 's' : ''}`)}${kpi(streak, 'jours d\'affilée')}${kpi(best ? fmtCh(c, c.entries[best]) : '—', best ? `record · ${fmtShort(best)}` : 'record')}</div>
-    <div style="display:flex;align-items:flex-end;gap:3px;height:80px;margin:14px 0 4px">${last30.map(d => `<div title="${fmtShort(d)} · ${fmtCh(c, c.entries[d] || 0)}" style="flex:1;height:${Math.max(3, (c.entries[d] || 0)/max30*100)}%;border-radius:3px 3px 0 0;background:${c.entries[d] ? 'var(--accent)' : 'var(--line)'}${d === t ? ';outline:1.5px solid var(--text);outline-offset:1px' : ''}"></div>`).join('')}</div>
+    <div class="grid4">${kpi(fmtCh(c, done), `sur ${fmtCh(c, c.target)}`)}${kpi(active, `jour${active > 1 ? 's' : ''} actif${active > 1 ? 's' : ''}`)}${kpi(streak, 'jours d\'affilée')}${kpi(best ? fmtCh(c, E[best]) : '—', best ? `record · ${fmtShort(best)}` : 'record')}</div>
+    <div style="display:flex;align-items:flex-end;gap:3px;height:80px;margin:14px 0 4px">${last30.map(d => `<div title="${fmtShort(d)} · ${fmtCh(c, E[d] || 0)}" style="flex:1;height:${Math.max(3, (E[d] || 0)/max30*100)}%;border-radius:3px 3px 0 0;background:${E[d] ? 'var(--accent)' : 'var(--line)'}${d === t ? ';outline:1.5px solid var(--text);outline-offset:1px' : ''}"></div>`).join('')}</div>
     <div class="row between tiny muted"><span>${fmtShort(last30[0])}</span><span>30 derniers jours</span><span>aujourd'hui</span></div>
     <h3 style="margin-top:16px">Ce que tu as fait</h3>
     <div>${days.length ? days.slice(0, chShowAll ? days.length : 14).map(d => `<div class="hist" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>${fmtDate(d)}</b>
-        ${byDay[d]?.length ? `<div class="tiny muted">${byDay[d].sort((x, y) => x.ts - y.ts).map(e => `${e.v < 0 ? '' : '+'}${fmtCh(c, e.v)} ${e.ref ? `lu dans « ${esc(e.name || 'séance de renfo')} »` : e.late ? 'ajouté après coup' : `à ${hm(e.ts)}`}`).join(' · ')}</div>` : '<div class="tiny muted">total du jour (saisi avant l\'horodatage)</div>'}</div>
-        <b class="num">${fmtCh(c, c.entries[d])}</b></div>`).join('') + (days.length > 14 && !chShowAll ? `<button class="btn ghost more" id="chMore">+ Découvrir (${days.length} jours)</button>` : '')
+        ${c.sport ? `<div class="tiny muted">${SportCh.dayLog(c, d)}</div>` : byDay[d]?.length ? `<div class="tiny muted">${byDay[d].sort((x, y) => x.ts - y.ts).map(e => `${e.v < 0 ? '' : '+'}${fmtCh(c, e.v)} ${e.ref ? `lu dans « ${esc(e.name || 'séance de renfo')} »` : e.late ? 'ajouté après coup' : `à ${hm(e.ts)}`}`).join(' · ')}</div>` : '<div class="tiny muted">total du jour (saisi avant l\'horodatage)</div>'}</div>
+        <b class="num">${fmtCh(c, E[d])}</b></div>`).join('') + (days.length > 14 && !chShowAll ? `<button class="btn ghost more" id="chMore">+ Découvrir (${days.length} jours)</button>` : '')
       : '<p class="muted small">Aucune saisie pour l’instant.</p>'}</div>
     <details style="margin-top:14px"><summary class="small" style="cursor:pointer;font-weight:600">Corriger ou modifier l'objectif</summary>
-      <div class="grid2"><div><label class="f" for="chT">Objectif (${c.unit==='min'?'minutes':'répétitions'})</label><input type="number" id="chT" value="${c.target}"></div><div><label class="f" for="chE">Échéance</label><input type="date" id="chE" value="${c.end}"></div></div>
+      <div class="grid2"><div><label class="f" for="chT">Objectif (${c.unit==='min'?'minutes':c.unit==='km'?'km':'répétitions'})</label><input type="number" id="chT" step="any" value="${c.target}"></div><div><label class="f" for="chE">Échéance</label><input type="date" id="chE" value="${c.end}"></div></div>
       <label class="f" for="chD">Total d'un jour (0 pour l'effacer)</label><div class="row"><input type="date" id="chD" value="${t}" style="flex:1">${c.unit === 'min' ? chInputHTML(c, 'chV', 40) : '<input type="text" inputmode="decimal" id="chV" placeholder="total du jour" style="width:120px">'}<button class="btn" id="chSet">Appliquer</button></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" id="chSave">Enregistrer l'objectif</button></div></details>
     ${chLinkHTML(c)}${chActionsHTML(c)}`);
   chBindActions(c);
   $('#chMore') && ($('#chMore').onclick = () => { chShowAll = true; chEditDlg(id); });
   $('#chSet').onclick = () => { const d = $('#chD').value, v = chReadInput(c, 'chV'); if (!d || isNaN(v)) return toast(c.unit === 'min' ? 'Date et durée (min + s)' : 'Date et valeur');
+    if (c.sport && v < (c.auto?.[d] || 0)) return toast(`${fmtCh(c, c.auto[d])} viennent de tes séances ce jour-là : le total ne peut pas être plus bas`);
     const before = c.entries[d] || 0, delta = +(Math.max(v, 0) - before).toFixed(4); if (!delta) return;
     const ts = Date.parse(d + 'T12:00:00') || Date.now();
     chPut(c, d, delta, { ts, fix: true }); if (!c.noLink) for (const x of chTwins(c, d)) chPut(x, d, delta, { ts, fix: true, from: c.id });
@@ -222,24 +225,36 @@ function chLinkHTML(c){
     <span class="small">Ajouter aussi mes saisies dans ${tw.map(x => `« ${esc(x.name)} »`).join(', ')}<span class="tiny muted" style="display:block">Une seule saisie compte pour les deux défis (à partir de maintenant).</span></span></label>`;
 }
 function chActionsHTML(c){
-  if (c.shared) return `<p class="tiny muted" style="margin-top:14px">Défi entre amis : pour le quitter, ouvre le menu ⋯ du défi dans « Défis partagés ».</p>`;
+  if (c.shared && !Social.gone(c)) return `<p class="tiny muted" style="margin-top:14px">Défi entre amis : pour le quitter, ouvre le menu ⋯ du défi dans « Défis partagés ».</p>`;
   if (c.archived) return `<div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn" id="chRestart">↻ Relancer ce défi</button><button class="btn ghost danger" id="chDel">Supprimer définitivement</button></div>`;
-  return `<div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn" id="chStop">⏹ Arrêter le défi</button><button class="btn ghost danger" id="chReset">↺ Remettre à zéro</button></div>
+  return `<div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap"><button class="btn primary" id="chShare">👥 Partager avec des amis</button><button class="btn" id="chStop">⏹ Arrêter le défi</button><button class="btn ghost danger" id="chReset">↺ Remettre à zéro</button></div>
     <p class="tiny muted" style="margin:6px 0 0">Arrêter : le défi passe dans « Défis archivés » avec son historique. Remettre à zéro : tout est effacé et le défi repart d'aujourd'hui.</p>`;
 }
 function chBindActions(c){
   const on = (sel, f) => { const b = $(sel); if (b) b.onclick = f; };
-  const fresh = () => { const t = todayISO(), n = { ...c, id: chNewId(c.id), start: t, end: addDays(t, chDurDays(c)), entries: {}, log: [] }; delete n.archived; return n; };
+  const fresh = () => { const t = todayISO(), n = { ...c, id: chNewId(c.id), start: t, end: addDays(t, chDurDays(c)), entries: {}, log: [] }; delete n.archived; delete n.auto; delete n.shared; return n; };
+  on('#chShare', () => Social.shareDlg(c));
   on('#chStop', () => { if (!confirm(`Arrêter « ${c.name} » ? Il passe dans les défis archivés, avec tout ce que tu as fait.`)) return;
     c.archived = todayISO(); if (DSEL === c.id) DSEL = null; save(); closeDlg(); render(); toast('Défi arrêté'); });
-  on('#chReset', () => { const n = Object.values(c.entries).filter(v => v > 0).length;
+  on('#chReset', () => { const n = Object.values(chDays(c)).filter(v => v > 0).length;
     if (!confirm(`Remettre « ${c.name} » à zéro ?${n ? ` Tes ${n} jour${n > 1 ? 's' : ''} de saisie seront effacés.` : ''} Même objectif, nouveau départ aujourd'hui.`)) return;
     const x = fresh(); S.challenges.splice(S.challenges.indexOf(c), 1, x); DSEL = x.id; save(); closeDlg(); render(); toast('Défi remis à zéro'); });
   on('#chRestart', () => { const x = fresh(); S.challenges.push(x); DSEL = x.id; save(); closeDlg(); render(); toast(`« ${c.name} » relancé jusqu'au ${fmtShort(x.end)}`); });
   on('#chDel', () => { if (!confirm(`Supprimer définitivement « ${c.name} » et son historique ?`)) return;
     S.challenges.splice(S.challenges.indexOf(c), 1); save(); closeDlg(); render(); toast('Défi supprimé'); });
 }
+// période d'un défi : mois calendaire (les séances déjà faites ce mois-ci comptent) ou durée à partir d'aujourd'hui
+const chMonth = k => { const [y, m] = todayISO().split('-').map(Number), x = y*12 + m - 1 + k, f = `${Math.floor(x/12)}-${pad(x%12 + 1)}-01`;
+  return { start: f, end: addDays(`${Math.floor((x + 1)/12)}-${pad((x + 1)%12 + 1)}-01`, -1) }; };
+const chPeriodDef = () => +todayISO().slice(8) >= 20 ? 'm1' : 'm0';
+const chPeriodOpts = sel => ['m0', 'm1'].map(k => { const s = chMonth(+k[1]).start; return `<option value="${k}"${k === sel ? ' selected' : ''}>${MONTHS_L[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}</option>`; }).join('')
+  + [1,2,3,4,6].map(m => `<option value="${m}"${String(m) === String(sel) ? ' selected' : ''}>${m} mois dès aujourd'hui</option>`).join('');
+const chPeriod = v => v[0] === 'm' ? chMonth(+v[1]) : { start: todayISO(), end: addDays(todayISO(), Math.round(+v*30.4)) };
+const MONTHS_L = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 const CH_PRESETS = [
+  { k:'run', sport:'run', name:'Course à pied', unit:'km' },
+  { k:'bike', sport:'bike', name:'Vélo', unit:'km' },
+  { k:'swim', sport:'swim', name:'Natation', unit:'km' },
   { k:'chaise', name:'Chaise', unit:'min', target:300, step:[1,2,5] },
   { k:'gainage', name:'Gainage', unit:'min', target:300, step:[1,2,5] },
   { k:'fentes', name:'Fentes', unit:'reps', target:3000, step:[10,20,50] },
@@ -248,21 +263,23 @@ const CH_PRESETS = [
   { k:'burpees', name:'Burpees', unit:'reps', target:2000, step:[10,20,50] },
   { k:'perso', name:'', unit:'reps', target:1000, step:[10,20,50] },
 ];
-function newChDlg(k = 'chaise'){
-  const p = CH_PRESETS.find(x => x.k === k) || CH_PRESETS[0];
+function newChDlg(k = 'run'){
+  const p0 = CH_PRESETS.find(x => x.k === k) || CH_PRESETS[0], p = p0.sport ? { ...p0, ...SportCh.defs(p0.sport, p0.unit) } : p0;
   openDlg(`<h2>Nouveau défi</h2><p class="small muted" style="margin:0 0 10px">Un objectif à cumuler d'ici l'échéance : l'app te donne le rythme du jour et ton avance ou ton retard.</p>
-    <div class="seg" style="flex-wrap:wrap;margin-bottom:10px">${CH_PRESETS.map(x => `<button type="button" data-chpreset="${x.k}" class="${x.k === p.k ? 'on' : ''}">${x.name || 'Personnalisé'}</button>`).join('')}</div>
+    <div class="seg" style="flex-wrap:wrap;margin-bottom:10px">${CH_PRESETS.map(x => `<button type="button" data-chpreset="${x.k}" class="${x.k === p.k ? 'on' : ''}">${x.sport ? SportCh.SP[x.sport].ic + ' ' : ''}${x.name || 'Personnalisé'}</button>`).join('')}</div>
     <label class="f" for="chNName">Nom</label><input type="text" id="chNName" maxlength="40" value="${esc(p.name)}" placeholder="ex. Abdos, corde à sauter…">
-    <div class="grid2"><div><label class="f" for="chNUnit">Compté en</label><select id="chNUnit"><option value="reps"${p.unit === 'reps' ? ' selected' : ''}>répétitions</option><option value="min"${p.unit === 'min' ? ' selected' : ''}>minutes</option></select></div>
-      <div><label class="f" for="chNTarget">Objectif total</label><input type="number" id="chNTarget" min="1" value="${p.target}"></div></div>
-    <label class="f" for="chNDur">Durée</label><select id="chNDur">${[1,2,3,4,6].map(m => `<option value="${m}"${m === 4 ? ' selected' : ''}>${m} mois</option>`).join('')}</select>
+    <div class="grid2"><div><label class="f" for="chNUnit">Compté en</label><select id="chNUnit">${p.sport ? '<option value="km" selected>kilomètres</option>' : `<option value="reps"${p.unit === 'reps' ? ' selected' : ''}>répétitions</option>`}<option value="min"${p.unit === 'min' ? ' selected' : ''}>minutes</option></select></div>
+      <div><label class="f" for="chNTarget">Objectif total</label><input type="number" id="chNTarget" min="0" step="any" value="${p.target}"></div></div>
+    <label class="f" for="chNDur">Durée</label><select id="chNDur">${chPeriodOpts(p.sport ? chPeriodDef() : 4)}</select>
+    ${p.sport ? `<p class="tiny muted" style="margin:8px 0 0">${SportCh.hint(p)}</p>` : ''}
     <div class="row" style="margin-top:14px"><button class="btn primary" id="chNGo">Lancer le défi</button></div>`);
+  if (p.sport) $('#chNUnit').onchange = e => { $('#chNTarget').value = SportCh.defs(p.sport, e.target.value).target; };
   $('#chNGo').onclick = () => {
-    const name = $('#chNName').value.trim(), unit = $('#chNUnit').value, target = +$('#chNTarget').value, t = todayISO();
+    const name = $('#chNName').value.trim(), unit = $('#chNUnit').value, target = +$('#chNTarget').value, per = chPeriod($('#chNDur').value);
     if (name.length < 2) return toast('Donne un nom au défi'); if (!(target > 0)) return toast('Indique un objectif');
-    const step = unit === p.unit ? p.step : unit === 'min' ? [1,2,5] : [10,20,50];
-    const c = { id: chNewId(p.k), name, unit, target, step, start: t, end: addDays(t, Math.round(+$('#chNDur').value*30.4)), entries: {} };
-    challenges().push(c); DSEL = c.id; save(); closeDlg(); render(); toast(`Défi « ${name} » lancé 💪`);
+    const step = p.sport ? SportCh.defs(p.sport, unit).step : unit === p.unit ? p.step : unit === 'min' ? [1,2,5] : [10,20,50];
+    const c = { id: chNewId(p.k), name, unit, target, step, ...per, entries: {}, ...(p.sport ? { sport: p.sport } : {}) };
+    challenges().push(c); DSEL = c.id; save(); closeDlg(); render(); toast(`Défi « ${name} » lancé 💪`, { label: 'Partager', fn: () => Social.shareDlg(c) });
   };
 }
 document.addEventListener('click', e => {
@@ -282,17 +299,17 @@ function challengesHTML(){
     const done = chTotal(c), pct = clamp(done/c.target*100, 0, 100);
     const totalDays = Math.max(diffDays(c.start, c.end) + 1, 1), elapsed = clamp(diffDays(c.start, t) + 1, 0, totalDays);
     const expected = c.target * elapsed / totalDays, ahead = done - expected;
-    const left = Math.max(c.target - done, 0), daysLeft = Math.max(diffDays(t, c.end) + 1, 1);
-    const perDay = left / daysLeft, today = c.entries[t] || 0;
+    const left = Math.max(c.target - done, 0), daysLeft = Math.max(diffDays(c.start > t ? c.start : t, c.end) + 1, 1);
+    const perDay = left / daysLeft, today = chDays(c)[t] || 0, soon = c.start > t;
     const stCol = ahead >= 0 ? 'var(--ok)' : ahead > -c.target*0.03 ? 'var(--warn)' : 'var(--bad)';
-    return { id:c.id, tint: CH_TINT[chBase(c.id)] || (c.shared ? 'var(--h-prog2)' : 'var(--accent)'),
-      head:(open) => `<div class="row between${open ? ' chhead' : ''}"${open ? ` data-chedit="${c.id}" role="button" tabindex="0" title="Voir le détail"` : ''}><b>${esc(c.name)}${c.shared ? ' <span class="chip tiny">entre amis</span>' : ''} <span class="muted" style="font-weight:400">›</span></b><span class="num small"><b>${fmtCh(c, done)}</b> / ${fmtCh(c, c.target)} · ${Math.floor(pct)} %</span></div>
+    return { id:c.id, tint: c.sport ? SportCh.SP[c.sport].tint : CH_TINT[chBase(c.id)] || (c.shared ? 'var(--h-prog2)' : 'var(--accent)'),
+      head:(open) => `<div class="row between${open ? ' chhead' : ''}"${open ? ` data-chedit="${c.id}" role="button" tabindex="0" title="Voir le détail"` : ''}><b>${c.sport ? SportCh.SP[c.sport].ic + ' ' : ''}${esc(c.name)}${c.shared ? ' <span class="chip tiny">entre amis</span>' : ''} <span class="muted" style="font-weight:400">›</span></b><span class="num small"><b>${fmtCh(c, done)}</b> / ${fmtCh(c, c.target)} · ${Math.floor(pct)} %</span></div>
         <div class="bar" style="margin:8px 0;position:relative"><i style="width:${pct}%"></i><span title="Rythme prévu" style="position:absolute;top:-3px;bottom:-3px;left:${clamp(expected/c.target*100,0,100)}%;width:2px;background:var(--text);opacity:.5"></span></div>`,
-      body:`<div class="tiny muted">Aujourd'hui : <b style="color:var(--text)">${fmtCh(c, today)}</b> · objectif du jour ~${fmtCh(c, perDay)} · <span style="color:${stCol};white-space:nowrap">${ahead >= 0 ? `${fmtCh(c, ahead)} d'avance` : `${fmtCh(c, -ahead)} de retard`}</span></div>
-      ${chDayHTML(c)}<div class="row" style="margin-top:8px;gap:6px">${c.step.map(s => `<button class="btn sm" data-chadd="${c.id}" data-v="${s}">+${s}${c.unit==='min'?' min':''}</button>`).join('')}
+      body: soon ? `<div class="tiny muted">Commence le ${fmtShort(c.start)} · ~${fmtCh(c, perDay)} par jour, ${fmtCh(c, perDay*7)} par semaine</div>${c.sport ? `<div class="tiny muted" style="margin-top:4px">${SportCh.hint(c)}</div>` : ''}<div class="row" style="margin-top:8px"><button class="btn sm ghost" data-chedit="${c.id}">Détail</button></div>` : `<div class="tiny muted">Aujourd'hui : <b style="color:var(--text)">${fmtCh(c, today)}</b> · objectif du jour ~${fmtCh(c, perDay)} · <span style="color:${stCol};white-space:nowrap">${ahead >= 0 ? `${fmtCh(c, ahead)} d'avance` : `${fmtCh(c, -ahead)} de retard`}</span></div>
+      ${c.sport ? `<div class="tiny muted" style="margin-top:4px">${SportCh.hint(c)} <button class="btn sm ghost" data-chedit="${c.id}">Détail</button></div><details style="margin-top:6px"><summary class="small" style="cursor:pointer;min-height:32px">Séance sans montre ? Ajoute-la à la main</summary>` : ''}${chDayHTML(c)}<div class="row" style="margin-top:8px;gap:6px">${c.step.map(s => `<button class="btn sm" data-chadd="${c.id}" data-v="${s}">+${String(s).replace('.', ',')}${c.unit==='min'?' min':c.unit==='km'?' km':''}</button>`).join('')}
         ${chInputHTML(c, 'chIn-'+c.id)}
         <button class="btn sm primary" data-chadd="${c.id}">Ajouter</button>
-        <button class="btn sm ghost" data-chedit="${c.id}">Détail</button></div>` };
+        ${c.sport ? '</div></details>' : `<button class="btn sm ghost" data-chedit="${c.id}">Détail</button></div>`}` };
   });
   cards.push(Mobility.card());
   if (typeof Emom !== 'undefined') cards.push(Emom.card()); // chrono EMOM en échelle (js/23-emom.js)
