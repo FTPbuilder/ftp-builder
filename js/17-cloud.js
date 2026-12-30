@@ -465,7 +465,7 @@ const Cloud = (() => {
     if (a.dataset.icu === 'push') { pushPlan(true).then(n => toast(`${n} séance${n>1?'s':''} envoyée${n>1?'s':''} à Intervals.icu`)).catch(err => toast('Intervals : ' + err.message)); return; }
     if (a.dataset.icu === 'off') { icuCall({ action:'disconnect' }).then(() => { icu = { connected:false }; render(); toast('Intervals.icu déconnecté'); }); return; }
     if (a.dataset.auth === 'open') authDlg();
-    else if (a.dataset.auth === 'logout') sb.auth.signOut();
+    else if (a.dataset.auth === 'logout') Promise.race([Push.disable(true), new Promise(r => setTimeout(r, 4000))]).finally(() => sb.auth.signOut()); // cet appareil ne reçoit plus les notifications du compte
     else if (a.dataset.auth === 'delete') deleteDlg();
     else if (a.dataset.strava === 'on') connectStrava();
     else if (a.dataset.strava === 'sync') syncStrava(30);

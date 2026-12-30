@@ -97,7 +97,7 @@ const Social = (() => {
     if (!D.loaded) return h + `<div class="card"><p class="small muted" style="margin:0">Chargement…</p></div>`;
     if (OPEN === 'friends') return h + friendsHTML();
     return h + `<div class="card"><div class="row between" style="align-items:center"><h2 style="margin:0">Défis partagés</h2><button class="btn sm primary" data-soc="new">+ Nouveau défi</button></div>
-      ${act.length ? '' : `<p class="small muted" style="margin:10px 0 0">Pas encore de défi partagé. ${fr ? '' : 'Ajoute d\'abord un ami (carré « Ajouter des amis »), puis lance '}${fr ? 'Lance ' : ''}un défi course, vélo ou natation (km ou minutes), renfo (chaise, fentes…) ou FTP. Chacun son objectif, le classement compare le % atteint.</p>`}</div>` + act.map(chalHTML).join('');
+      ${act.length ? '' : `<p class="small muted" style="margin:10px 0 0">Pas encore de défi partagé. ${fr ? '' : 'Ajoute d\'abord un ami (carré « Ajouter des amis »), puis lance '}${fr ? 'Lance ' : ''}un défi course, vélo ou natation (km ou minutes), renfo (chaise, fentes…) ou FTP. Chacun son objectif, le classement compare le % atteint.</p>`}</div>` + act.map(chalHTML).join('') + (act.length ? Push.nudgeHTML() : '');
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-socsq]'); if (!b) return; OPEN = OPEN === b.dataset.socsq ? null : b.dataset.socsq; render(); });
   // ---------- actions ----------
@@ -185,7 +185,8 @@ const Social = (() => {
       <div class="row" style="margin-top:12px"><button class="btn primary" id="socJoin">Rejoindre</button></div>`);
     $('#socJoin').onclick = async () => { const g = +$('#socJG').value, s0 = isF ? +$('#socJS').value : 0;
       if (isF && !(g > s0 && s0 > 0)) return toast('La FTP visée doit dépasser la FTP de départ'); if (!(g > 0)) return toast('Indique ton objectif');
-      const { error } = await sb().from('challenge_members').update({ status: 'joined', start_val: s0, goal: g, progress: isF ? s0 : 0, last_update: todayISO(), updated_at: new Date().toISOString() }).eq('challenge_id', c.id).eq('user_id', uid());
+      const was = D.rows.find(r => r.challenge_id === c.id && r.user_id === uid())?.status === 'joined'; // simple changement d'objectif : la progression reste
+      const { error } = await sb().from('challenge_members').update({ status: 'joined', start_val: s0, goal: g, ...(was ? {} : { progress: isF ? s0 : 0, last_update: todayISO() }), updated_at: new Date().toISOString() }).eq('challenge_id', c.id).eq('user_id', uid());
       if (error) return rpcErr(error); closeDlg(); await load(); render(); toast("C'est parti 💪"); };
   }
   function menuDlg(c){
@@ -205,5 +206,5 @@ const Social = (() => {
     act(el.dataset.soc, el); });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'socQ') { e.preventDefault(); act('search', e.target); } });
   document.addEventListener('change', async e => { if (e.target.id !== 'socFind') return; const { error } = await sb().from('members').update({ searchable: e.target.checked }).eq('user_id', uid()); if (error) return rpcErr(error); D.me.searchable = e.target.checked; toast(e.target.checked ? 'On peut te trouver par ton pseudo' : 'Tu n\'apparais plus dans la recherche'); });
-  return { load, html, pushSoon, shareDlg, gone, get data(){ return D; }, pctOf };
+  return { load, html, pushSoon, show: k => { OPEN = k; }, shareDlg, gone, get data(){ return D; }, pctOf };
 })();
