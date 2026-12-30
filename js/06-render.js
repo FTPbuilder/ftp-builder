@@ -231,6 +231,9 @@ const HOME_IC = {
   chaise:'<path d="M5 3v18"/><circle cx="10" cy="5" r="1.8"/><path d="M8 8.5l-.5 6h7l.5 5.5M8.2 11h5"/>',
   bulgares:'<circle cx="12" cy="4" r="1.8"/><path d="M12 6.5v6M12 12.5l-4 4.5v4M12 12.5l5 2 2 5h3M9 9h6"/>',
   gainage:'<circle cx="5" cy="9" r="1.8"/><path d="M7 10.5l14 3M3 15h6M7 10.5 6 15M21 13.5v2"/>',
+  run:'<circle cx="14.5" cy="4" r="1.8"/><path d="M13 8l-4 1.5-1.5 3M13 8l-2 5.5 4 2.5-1 5M11 13.5 9 17l-4.5.5M13 8l2.5 3 3.5.5"/>',
+  bike:'<circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9 9.5h6.5l3 7M9 9.5l3 7 3.5-7M12 16.5H5.5M8 7h2.5M15.5 9.5 14.8 6.5h2.7"/>',
+  swim:'<circle cx="17" cy="8" r="1.8"/><path d="M4 13l5.5-5 4.5 5M2.5 16.5c1.6 1.4 3.2 1.4 4.8 0s3.2-1.4 4.8 0 3.2 1.4 4.8 0 3.2-1.4 4.6 0M2.5 20.5c1.6 1.4 3.2 1.4 4.8 0s3.2-1.4 4.8 0 3.2 1.4 4.8 0 3.2-1.4 4.6 0"/>',
   defi:'<path d="M7 4h10v4a5 5 0 0 1-10 0zM12 13v4M8 21h8M10 17h4M7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/>',
 };
 const homeIcon = (k, col, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="${cls ? 1.7 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${HOME_IC[k] || HOME_IC.defi}</svg>`;
@@ -299,8 +302,8 @@ function homeHTML({ wk, sh, sc, ll, chs }){
       <button class="hc" data-pane="forme"><span class="top">${homeIcon('bolt', 'var(--h-nrg)')}<span class="lab" style="color:var(--h-nrg)">Énergie</span></span>
         <span class="num0">${ev}</span><span class="sub">${esc(el)}</span>${homeSpark(nrg, 'var(--h-nrg)', 'hSpE')}</button>
       <button class="hc wide" data-pane="defis"><span><span class="top"><span class="lab" style="color:var(--h-def)">Défi</span>${c ? `<span class="lab" style="color:var(--text)">${esc(c.c.name)}</span>` : ''}</span>
-        <span class="num0" style="display:block">${c ? Math.floor(c.pct*100) : 0}<small>%</small></span><span class="sub">${c ? `${fmtU(chTotal(c.c), c.c.unit)} / ${fmtU(c.c.target, c.c.unit)}` : 'Aucun défi en cours'}</span></span>
-        <span class="ring">${homeRing(c ? c.pct : 0, 86, 6, 'var(--h-def)', 'var(--h-def)', 'hRingD')}${homeIcon(c ? c.c.id : 'defi', 'var(--h-def)', 'ic')}</span></button>
+        <span class="num0" style="display:block">${c ? Math.floor(c.pct*100) : 0}<small>%</small></span><span class="sub">${c ? c.c.sport ? `${fmtCh(c.c, chTotal(c.c))} / ${fmtCh(c.c, c.c.target)}` : `${fmtU(chTotal(c.c), c.c.unit)} / ${fmtU(c.c.target, c.c.unit)}` : 'Aucun défi en cours'}</span></span>
+        <span class="ring">${homeRing(c ? c.pct : 0, 86, 6, 'var(--h-def)', 'var(--h-def)', 'hRingD')}${homeIcon(c ? c.c.sport || c.c.id : 'defi', 'var(--h-def)', 'ic')}</span></button>
     </div></div>`;
 }
 /* Batterie de forme : se vide de vert (≥ 60) à jaune (35–59) puis rouge (< 35) */
