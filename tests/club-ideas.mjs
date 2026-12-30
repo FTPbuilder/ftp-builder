@@ -1,0 +1,34 @@
+// Profil : choisir son club (registre officiel simulé, clubs des membres, saisie à la main), visibilité, membres du club ; boîte à idées côté membre et côté admin
+const pw = (await import('module')).createRequire(process.env.PW_REQUIRE || '/opt/npm-tools/node_modules/x.js')('playwright');
+const out = process.env.SCRATCH || '.', b = await pw.chromium.launch(), ctx = await b.newContext({ ...pw.devices['iPhone 13'] }), pg = await ctx.newPage(), errs = []; pg.on('pageerror', e => errs.push(e.message));
+let ko = 0; const eq = (a, w, m) => { const x = JSON.stringify(a), y = JSON.stringify(w); if (x !== y) ko++; console.log(x === y ? '✔' : '✘', m, x === y ? '' : `${x} ≠ ${y}`); };
+const asked = []; let down = false; const S1 = (siren, n, c, d) => ({ siren, nom_complet: n, nom_raison_sociale: n, siege: { libelle_commune: c, departement: d } });
+await ctx.route('https://recherche-entreprises.api.gouv.fr/**', r => { const q = new URL(r.request().url()).searchParams.get('q'); asked.push(q); if (down) return r.abort();
+  return r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { results: /issy/i.test(q) ? [S1('410201925', 'ISSY TRIATHLON', 'ISSY-LES-MOULINEAUX', '92'), S1('412904492', 'LIGUE ILE DE FRANCE DE TRIATHLON', 'ISSY-LES-MOULINEAUX', '92')] : q === 'racing' ? [S1('111222333', 'RACING CLUB <b>X</b>', 'PARIS', '75')] : [] } }); });
+await pg.goto('file://' + new URL('../index.html', import.meta.url).pathname); await pg.waitForFunction(() => typeof Onboard !== 'undefined' && Cloud.ready);
+await pg.evaluate(() => { Onboard.finish({ ...Onboard.draft(), name:'Arnaud', age:28, weightKg:83, ftp:255, goalFtp:300, startDate:'2026-10-21' }, { quick:true });
+  const d = window._d = { club: null, ideas: [], req: [], rel: 'none', admin: false };
+  const chain = f => { const o = { select: () => o, eq: () => o, order: () => o, limit: () => o, maybeSingle: async () => ({ data: f() }), then: (a, z) => Promise.resolve({ data: f(), error: null }).then(a, z) }; return o; };
+  const sb = { rpc: async (fn, a) => { d.req.push([fn, a]); if (fn === 'club_set') d.club = { club_key: 'k', name: a.p_name, city: a.p_city, visible: a.p_visible }; if (fn === 'is_admin') return { data: d.admin };
+      return { data: fn === 'club_suggest' ? (/issy/i.test(a.q) ? [{ club_key: 'nom:issytri', name: 'Issy Tri Jeunes', city: 'Issy', n: 2 }] : []) : fn === 'club_mates' ? [{ user_id: 'u2', display_name: 'Titouan', rel: d.rel }] : null, error: null }; },
+    from: t => t === 'member_clubs' ? { ...chain(() => d.club), update: v => (Object.assign(d.club, v), chain(() => null)), delete: () => (d.club = null, chain(() => null)) }
+      : t === 'ideas' ? { ...chain(() => d.ideas), insert: async v => { d.ideas.unshift({ id: d.ideas.length + 1, at: '2026-12-30T10:00:00Z', status: 'nouveau', ...v }); return { error: null }; }, update: v => (Object.assign(d.ideas[0], v), chain(() => null)) }
+      : { ...chain(() => []), insert: async v => { if (t === 'friendships') d.rel = 'sent'; return { error: null }; } } };
+  Object.defineProperty(Cloud, 'sb', { get: () => sb, configurable: true }); Object.defineProperty(Cloud, 'user', { get: () => ({ id: 'me' }), configurable: true }); TAB = 'profile'; PROFILE_PANE = null; render(); });
+await pg.click('[data-club="pick"]'); await pg.fill('#clubQ', 'issy'); await pg.waitForSelector('[data-club="choose"]');
+eq(await pg.locator('[data-club="choose"]').allInnerTexts(), ['Issy Tri Jeunes\nIssy · 2 membres sur l\'app', 'Issy Triathlon\nIssy-Les-Moulineaux (92)'], 'clubs des membres puis registre, sans les ligues'); eq(asked.at(-1), 'issy triathlon', 'recherche ciblée triathlon'); await pg.screenshot({ path: out + '/club-pick.png' });
+await pg.fill('#clubQ', 'racing'); await pg.waitForFunction(() => /Racing/.test(document.querySelector('#clubRes').innerText)); eq([asked.at(-1), await pg.locator('#clubRes b b').count()], ['racing', 0], 'club omnisports trouvé, texte échappé');
+down = true; await pg.fill('#clubQ', 'zzz'); await pg.waitForFunction(() => /ne répond pas/.test(document.querySelector('#clubRes').innerText)); down = false;
+await pg.fill('#clubQ', 'Issy'); await pg.waitForSelector('text=Issy Triathlon'); await pg.click('[data-club="choose"][data-i="1"]'); await pg.waitForSelector('#clubVis');
+eq(await pg.evaluate(() => _d.req.find(r => r[0] === 'club_set')[1]), { p_siren:'410201925', p_name:'Issy Triathlon', p_city:'Issy-Les-Moulineaux (92)', p_visible:false }, 'club enregistré, non visible par défaut');
+eq(await pg.evaluate(() => _d.req.some(r => r[0] === 'club_mates')), false, 'membres du club non demandés tant que la case est vide');
+await pg.check('#clubVis'); await pg.waitForSelector('[data-club="add"]'); await pg.click('[data-club="add"]'); await pg.waitForFunction(() => /demande envoyée/.test(document.querySelector('#clubCard').innerText)); eq(1, 1, 'visible : membre du club affiché et ajouté en ami');
+await pg.locator('#clubCard').screenshot({ path: out + '/club-card.png' });
+await pg.click('[data-club="pick"]'); await pg.click('#dlg summary'); await pg.fill('#clubN', 'Mon Club Tri'); await pg.click('[data-club="manual"]'); await pg.waitForFunction(() => /Mon Club Tri/.test(document.querySelector('#clubCard').innerText)); eq(await pg.evaluate(() => _d.club.visible), true, 'saisie à la main, visibilité gardée');
+await pg.click('[data-club="pick"]'); await pg.click('[data-club="remove"]'); await pg.waitForFunction(() => /Choisir mon club/.test(document.querySelector('#clubCard').innerText));
+// idées
+await pg.click('[data-idea="open"]'); await pg.fill('#ideaT', 'Un <i>mode</i> nuit'); await pg.click('[data-idea="send"]'); await pg.waitForFunction(() => _d.ideas.length === 1); eq(await pg.evaluate(() => [_d.ideas[0].body, _d.ideas[0].who]), ['Un <i>mode</i> nuit', 'Arnaud'], 'idée envoyée');
+await pg.evaluate(async () => { _d.admin = true; Garage.Adm.uid = null; await Garage.admCheck(); }); await pg.click('[data-req="open"]'); await pg.click('[data-req="tab"][data-t="ideas"]'); eq([await pg.locator('.gr-req i').count(), /mode<\/i> nuit/.test(await pg.locator('.gr-req').innerText())], [0, true], 'admin : idée lisible, texte échappé'); await pg.screenshot({ path: out + '/ideas-admin.png' });
+await pg.click('[data-req="ideaset"][data-s="prevu"]'); await pg.waitForFunction(() => _d.ideas[0].status === 'prevu'); await pg.evaluate(() => Ideas.open()); await pg.waitForSelector('#ideaMine .hist'); eq(/Prévue/.test(await pg.locator('#ideaMine').innerText()), true, 'le membre voit « Prévue »');
+await pg.evaluate(() => { closeDlg(); PROFILE_PANE = null; render(); window.scrollTo(0, 0); }); await pg.waitForTimeout(700); await pg.screenshot({ path: out + '/profile-new.png' });
+console.log(ko ? 'ÉCHEC' : 'OK', 'erreurs', errs); await b.close(); process.exit(ko || errs.length ? 1 : 0);
