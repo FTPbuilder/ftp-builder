@@ -526,7 +526,7 @@ const Onboard = (() => {
         race:{ name: r.kind === 'none' || !RUN_KINDS.includes(r.kind) ? `Entretien ${D0.l.toLowerCase()}` : r.name || (trail ? `Trail ${km} km` : `Objectif ${D0.l.toLowerCase()}`),
           date: RUN_KINDS.includes(r.kind) && r.date ? r.date : trail ? runDefaultDate(dist) : runDefaultDate(dist), run: trail ? km : Math.round(D0.km*10)/10, runDp: trail ? +r.dp || 0 : 0, swim:0, bike:0, bikeDp:0 } });
     }
-    if (!o.quick && !o.keepHistory) S.settings.onbStep = 'connect'; else if (o.quick) S.settings.tourSeen = true;
+    if (!o.quick && !o.keepHistory) { S.settings.onbStep = 'connect'; News.seen(); } else if (o.quick) S.settings.tourSeen = true;
     save(); try { localStorage.removeItem(KEY); } catch {} D = null; step = 0; TAB = 'today'; render();
     const nT = (S.triPlan || []).filter(x => x.sport !== 'race' && x.date >= t).length;
     toast(sp === 'run' ? `Plan généré : ${nT} séances de course` : sp === 'swim' ? `Plan généré : ${nT} séances de natation`

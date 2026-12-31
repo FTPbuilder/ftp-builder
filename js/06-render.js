@@ -172,7 +172,7 @@ function todayHTML(){
     { k:'heures', l:'Heures de sport', v:fmtHM(sh.cur), u:'', sub:`${sh.cur>=sh.prev?'+':'−'}${fmtHM(sh.cur-sh.prev)} vs 7 j précédents` },
     { k:'defis', l:'Défis', v:chPct, u:'%', sub:chs.length ? [chs[0].name, ...chs.slice(1).map(x=>`${x.name} ${x.pct} %`)].join(' · ') : '' },
   ];
-  if (!TODAY_PANE) return h + testBannerHTML() + formeAdviceHTML() + RunAdapt.bannerHTML() + guideCardHTML() + recapBannerHTML() + homeHTML({ wk, sh, sc, ll, chs });
+  if (!TODAY_PANE) return h + testBannerHTML() + formeAdviceHTML() + RunAdapt.bannerHTML() + guideCardHTML() + Wrapped.bannerHTML() + recapBannerHTML() + homeHTML({ wk, sh, sc, ll, chs });
   const cur = tiles.find(x => x.k === TODAY_PANE);
   h += `<div class="pane-in" id="todayPane" data-p="${TODAY_PANE}"><div class="pane-head"><button class="pane-back" data-paneback="1" aria-label="Retour aux tuiles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${cur.l}</h2><span class="pane-num num">${cur.v}${cur.u?`<small>${cur.u}</small>`:''}</span></div>`;
   if (TODAY_PANE === 'heures') h += sportHoursHTML();
@@ -329,10 +329,10 @@ const SPORTS3 = { bike:{ l:'Vélo', ic:'🚴' }, swim:{ l:'Natation', ic:'🏊' 
 const fmtH = h => (Math.round(h*10)/10).toFixed(1).replace('.', ',');
 // durée en heures -> « 5h30 » (heures:minutes)
 const fmtHM = h => { const m = Math.round(Math.abs(h)*60); return `${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}`; };
-function sportSessions(){
+function sportSessions(ws){ // ws : lignes Santé à lire (par défaut les 130 derniers jours)
   const out = [];
   for (const a of S.activities) { if (isVelotaf(a) || !a.durationS) continue; out.push({ ref:'a:'+a.id, name:a.name, date:a.date, ts:a.startTs || 0, sport:'bike', min:a.durationS/60, km:+a.distanceKm || 0, ext:!isIndoor(a), hr:a.avgHr || null }); }
-  const hw = Health.extraWorkouts().filter(e => e.sport !== 'walk' && !(e.sport === 'bike' && isVelotafW(e.w)))
+  const hw = Health.extraWorkouts(ws).filter(e => e.sport !== 'walk' && !(e.sport === 'bike' && isVelotafW(e.w)))
     .map(e => ({ ref:'w:'+e.w.start_at, name:e.w.type, src:e.w.source, date:e.date, ts:Math.floor(Date.parse(e.w.start_at)/1000), sport:e.sport, min:+e.w.duration_min || 0, km:+e.w.distance_km || 0, ext:e.sport === 'bike' ? !Health.bikeIndoor(e.w) : true, hr:e.w.avg_hr ? Math.round(e.w.avg_hr) : null }))
     .filter(x => x.min > 1).sort((x, y) => x.ts - y.ts);
   // doublons Santé (même sport, séances qui se chevauchent) : on garde la plus longue
