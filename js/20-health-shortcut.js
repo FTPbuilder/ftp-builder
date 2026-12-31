@@ -146,8 +146,8 @@ const Health = (() => {
     const el = (Date.parse(w.end_at) - Date.parse(w.start_at))/60000, mv = +w.duration_min || 0;
     return el > mv && (!mv || el <= mv*1.5) ? { ...w, duration_min: el } : w;
   }
-  function extraWorkouts(){
-    return H.workouts.map(playTime).map(w => {
+  function extraWorkouts(ws = H.workouts){
+    return ws.map(playTime).map(w => {
       const start = Math.floor(Date.parse(w.start_at)/1000), date = iso(new Date(w.start_at));
       const sp = sportOf(w.type);
       if (sp === 'bike' && S.activities.some(a => (a.startTs && Math.abs(a.startTs - start) < 1800) || (!a.startTs && a.date === date))) return null;
