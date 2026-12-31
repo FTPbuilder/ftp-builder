@@ -1778,10 +1778,11 @@ function projection(){
 }
 
 /* ----- Profil / questionnaire ----- */
+// test final proposé : 16 semaines après l'inscription, fin du programme 10 jours plus tard (même écart que le questionnaire)
 function defaultProfile(){
   const t = todayISO();
   const days = {}; for (let d=0; d<7; d++) days[d] = { avail: [1,3,5].includes(d), max: d>=5 ? 120 : 75 };
-  return { name:'', sex:'M', age:'', weightKg:'', heightCm:'', ftp:'', hrMax:'', hrRest:'', goalFtp:300, goalDate:'2027-03-05', endDate:'2027-03-15', minSessions:35,
+  return { name:'', sex:'M', age:'', weightKg:'', heightCm:'', ftp:'', hrMax:'', hrRest:'', goalFtp:300, goalDate: addDays(t, 7*16), endDate: addDays(t, 7*16 + 10), minSessions:35,
     startDate: addDays(t,1), days, keyPerWeek:2, optionalPerWeek:1, otherSports:true, holidays:true, testProtocol:'20min', warmupMin:0, intensityAdj:1, ctl0: 40 };
 }
 function qHTML(p, onboarding){

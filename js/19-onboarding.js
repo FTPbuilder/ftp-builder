@@ -186,7 +186,7 @@ const Onboard = (() => {
     race:{ kind:'none', name:'', date:'', fmt:'half', goal:null, ref10:null, css:null, km:'', dp:'', swimM:1500 },
     runLevel:'inter', runBase:'chrono', vma:'', refDist:10, refT:null, runVolumeKm:'', terrain:'route', runKeep:'',
     swimBase:'400', t400:null, pool:25, swimAccess:{ poolPerWeek:2, openPerWeek:0, wetsuit:false } }; }
-  function draft(){ if (D) return D; try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j) { step = Math.min(j._step || 0, steps(j.sport).length - 1); delete j._step; D = { ...blank(), ...j }; } } catch {} return D ||= blank(); }
+  function draft(){ if (D) return D; try { const j = JSON.parse(localStorage.getItem(KEY) || 'null'); if (j) { step = Math.min(j._step || 0, steps(j.sport).length - 1); delete j._step; const b = blank(); D = { ...b, ...j }; if (!(D.goalDate >= addDays(todayISO(), 29))) { D.goalDate = b.goalDate; D.endDate = b.endDate; } } } catch {} return D ||= blank(); }
   const keep = () => { if (OVR) return; try { localStorage.setItem(KEY, JSON.stringify({ ...D, _step: step })); } catch {} };
   // page d'accueil tant qu'on n'est pas connecté ; hors ligne (Supabase pas chargé), un plan déjà là reste utilisable
   const gated = () => gateOn() && (Cloud.sb ? Cloud.authKnown && !Cloud.user : !S.profile);
