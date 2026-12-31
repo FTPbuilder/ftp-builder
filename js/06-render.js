@@ -956,6 +956,11 @@ function dayDlg(d, key){
   const xb = dlgBody.querySelector('.x'); if (xb) xb.insertAdjacentHTML('afterend', bar); else dlgBody.insertAdjacentHTML('afterbegin', bar);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-dayitem]'); if (b) { e.stopPropagation(); dayDlg(b.dataset.day, b.dataset.dayitem); } });
+// semaines passées : repliées derrière un bouton, puis une ligne par semaine ; l'état d'ouverture tient jusqu'à la fermeture de l'app
+let CAL_PAST = false; const CAL_OPEN = new Set();
+document.addEventListener('click', e => { const b = e.target.closest('[data-calpast],[data-calwk]'); if (!b) return; const k = b.dataset.calwk;
+  const on = k ? !CAL_OPEN.has(k) : !CAL_PAST; if (!k) CAL_PAST = on; else if (on) CAL_OPEN.add(k); else CAL_OPEN.delete(k);
+  b.setAttribute('aria-expanded', on); (k ? b.closest('.week').querySelector('.wk-in') : $('#calPast')).classList.toggle('hidden', !on); });
 function calHTML(){
   const t = todayISO();
   const weeks = {}; for (const s of S.plan) (weeks[monday(s.date)] ||= []).push(s);
@@ -967,11 +972,15 @@ function calHTML(){
     <p class="muted small" style="margin:0">Touchez une séance pour la voir, la déplacer ou la changer (« j'ai fait autre chose ») : le programme s'adapte.</p>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="jumpToday">Aller à cette semaine</button><button class="btn sm" data-add="1">+ Ajouter une séance</button><button class="btn sm" data-absence="1">✈︎ Absence / vacances</button></div>
     ${absencesHTML()}</div>`;
+  const w0 = monday(t), past = keys.filter(k => k < w0); let sum = 0, all = 0, ph = '';
   for (const k of keys) {
+    const old = k < w0, head = h; if (old) h = '';
     const list = weeks[k], tl = tweeks[k] || []; const done = list.filter(s=>s.status==='done' || (s.swap && s.swap.sp !== 'rest')).length + tl.filter(x => triStatus(x) === 'done' || (x.swap && x.swap.sp !== 'rest')).length;
     const tss = list.reduce((a,s)=>a+wTSS(s.workoutId),0), hd = list[0] || tl[0];
     const triVol = tl.length ? (() => { const sw = tl.filter(x => x.sport === 'swim').reduce((a, x) => a + triEst(x).m, 0), rn = tl.filter(x => x.sport === 'run').reduce((a, x) => a + triEst(x).sec, 0); return `${sw ? ` · 🏊 ${(sw/1000).toFixed(1).replace('.', ',')} km` : ''}${rn ? ` · 🏃 ${fmtDur(rn)}` : ''}`; })() : '';
-    h += `<div class="week" id="w-${k}"><div class="wh"><h3>Sem. ${hd.week+1} · ${esc(hd.block)}</h3><span class="tiny muted num">${fmtShort(k)} · ${done}/${list.length + tl.length}${tss ? ` · TSS ${tss}` : ''}${triVol}${k <= t ? ` · <button class="linkbtn" data-story="${k}">📊 Bilan</button>` : ''}</span></div>`;
+    if (old) { sum += done; all += list.length + tl.length; }
+    h += `<div class="week${old ? ' past' : ''}" id="w-${k}"><div class="wh"><h3>${old ? `<button class="wk-t" data-calwk="${k}" aria-expanded="${CAL_OPEN.has(k)}">` : ''}Sem. ${hd.week+1} · ${esc(hd.block)}${old ? '</button>' : ''}</h3><span class="tiny muted num">${fmtShort(k)} · ${done}/${list.length + tl.length}${tss ? ` · TSS ${tss}` : ''}${triVol}${k <= t ? ` · <button class="linkbtn" data-story="${k}">📊 Bilan</button>` : ''}</span></div>`;
+    if (old) h += `<div class="wk-in${CAL_OPEN.has(k) ? '' : ' hidden'}">`;
     const rows = [...list.map(s => ({ d: s.date, o: 0, s })), ...tl.map(x => ({ d: x.date, o: x.sport === 'swim' ? -1 : 1, x }))].sort((a, b) => a.d.localeCompare(b.d) || a.o - b.o);
     for (const { s, x } of rows) {
       if (x) { h += x.swap ? swapRowHTML('t', x) : triRowHTML(x); continue; }
@@ -982,7 +991,9 @@ function calHTML(){
         <div class="m"><b>${esc(W.name)}</b><span class="tiny muted"><span class="zone" style="background:${ZCOL(zoneOf(mainStep(s.workoutId)?.p||W.steps.length&&flat(W.steps)[0].p))}"></span>${fmtDur(wDur(s.workoutId))} · TSS ${wTSS(s.workoutId)}${mainStep(s.workoutId)?` · ${watts(mainStep(s.workoutId).p)} W`:''}</span></div>
         <div class="st">${s.status==='done'?'✅':s.status==='skipped'?'⏭️':W.type==='test'?'🎯':''}</div></div>`;
     }
-    h += `</div>`;
+    h += old ? '</div></div>' : '</div>';
+    if (old) { ph += h; h = head; }
+    if (k === past.at(-1)) h += `<button class="btn cal-past" data-calpast="1" aria-expanded="${CAL_PAST}"><span>Semaines passées</span><span class="tiny muted num">${past.length} sem. · ${sum}/${all} séances</span></button><div id="calPast" class="${CAL_PAST ? '' : 'hidden'}">${ph}</div>`;
   }
   setTimeout(() => { const b = $('#jumpToday'); if (b) b.onclick = () => { const el = document.getElementById('w-'+monday(t)) || document.querySelector('.week'); el?.scrollIntoView({ behavior:'smooth', block:'start' }); }; }, 0);
   return h;
