@@ -38,5 +38,11 @@ const card = pg => pg.locator('#pushCard').innerText();
   await cdp.send('ServiceWorker.deliverPushMessage', { origin: url.slice(0, -1), registrationId: regId, data: JSON.stringify({ title:'Tu t\'es fait doubler', body:'Titouan passe devant toi', target:'chals', tag:'p1' }) });
   const seen = () => pg.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map(n => [n.title, n.body, n.data?.target])); let s = []; for (let i = 0; i < 40 && !s.length; i++) { await pg.waitForTimeout(100); s = await seen(); }
   eq(s, [['Tu t\'es fait doubler', 'Titouan passe devant toi', 'chals']], 'notification affichée');
-  const p2 = await open(ctx, '?notif=friends'); eq(await p2.evaluate(() => [TAB, TODAY_PANE, location.search, document.querySelector('[data-socsq="friends"]')?.getAttribute('aria-expanded')]), ['today', 'defis', '', 'true'], 'ouverture directe sur les amis'); await b2.close(); }
+  // membre connecté (session et serveur simulés) : la notification ouvre directement la page des amis
+  await ctx.route('**/supabase.js', r => r.fulfill({ path: out + '/node_modules/@supabase/supabase-js/dist/umd/supabase.js', contentType: 'application/javascript' }));
+  const user = { id:'u1', email:'a@b.c', aud:'authenticated', role:'authenticated' };
+  await ctx.route('**/*.supabase.co/**', r => { const p = new URL(r.request().url()).pathname; return r.fulfill({ status:200, contentType:'application/json', body: p.includes('/auth/v1/user') ? JSON.stringify(user) : p.endsWith('/user_state') ? 'null' : '[]' }); });
+  await ctx.addInitScript(u => localStorage.setItem('sb-jhemwfhmohqncywjixgh-auth-token', JSON.stringify({ access_token:'x.y.z', refresh_token:'r', token_type:'bearer', expires_in:3600, expires_at:Math.floor(Date.now()/1000)+3600, user:u })), user);
+  const p2 = await open(ctx, '?notif=friends'); await p2.waitForSelector('#socQ', { timeout: 10000 }).catch(() => {});
+  eq(await p2.evaluate(() => [TAB, TODAY_PANE, location.search, !!document.querySelector('#socQ')]), ['today', 'defis', '', true], 'ouverture directe sur les amis'); await b2.close(); }
 console.log(ko ? 'ÉCHEC' : 'OK', 'erreurs', errs); await b.close(); srv.close(); process.exit(ko || errs.length ? 1 : 0);

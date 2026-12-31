@@ -4,7 +4,8 @@ const pw = (await import('module')).createRequire(process.env.PW_REQUIRE || '/op
 const SC = process.env.SCRATCH || '.'; let ok = true; const assert = (c, m) => { if (!c) { ok = false; console.error('ÉCHEC', m); } else console.log('ok', m); };
 const b = await pw.chromium.launch();
 async function scenario(name, delay, during){
-  const ctx = await b.newContext({ ...pw.devices['iPhone 13'] }); const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(e.message));
+  const ctx = await b.newContext({ ...pw.devices['iPhone 13'] }); const pg = await ctx.newPage(); await pg.clock.setFixedTime(new Date('2026-12-01T10:00:00+01:00')); const errs = []; // date figée : le plan par défaut finit en mars 2027 et raccourcit chaque jour
+  pg.on('pageerror', e => errs.push(e.message));
   await pg.route('**/supabase.js', r => r.fulfill({ path: SC + '/node_modules/@supabase/supabase-js/dist/umd/supabase.js', contentType:'application/javascript' }));
   await pg.route('**/*.supabase.co/**', async r => { const u = new URL(r.request().url()); const j = (body, s = 200) => r.fulfill({ status:s, contentType:'application/json', body: JSON.stringify(body) });
     if (u.pathname.includes('/auth/v1/user')) return j({ id:'u1', email:'a@b.c', aud:'authenticated', role:'authenticated' });
