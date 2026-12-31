@@ -160,7 +160,7 @@ const News = (() => {
     const y = wrap(), n = fresh();
     const top = y ? `<button class="recap wr-ban" data-news="wrap" style="margin:0 0 14px"><span class="rc-ic">🎉</span><span><b>Ton année ${y} est prête</b><small>Séances, heures, watts et calories</small></span><span>›</span></button>` : '';
     openDlg(n ? `<h2>Les nouveautés</h2>${top}${ITEMS.map((x, i) => `<div style="display:flex;gap:12px;margin:0 0 14px"><span style="font-size:24px;line-height:1.2" aria-hidden="true">${x.ic}</span><div style="flex:1;min-width:0"><b>${x.t}</b><p class="small muted" style="margin:2px 0 6px">${x.d}</p><button class="btn sm" data-news="${i}">${x.b}</button></div></div>`).join('')}
-      ${todayISO() < '2027-01-01' ? '<p class="small" style="margin:0 0 14px">🎉 <b>Dès le 1er janvier</b> : ton année 2026 en images, ici même.</p>' : ''}<button class="btn primary" data-close style="width:100%">C'est noté</button>`
+      <button class="btn primary" data-close style="width:100%">C'est noté</button>`
       : `<h2>Bonne année !</h2>${top}<button class="btn ghost" data-close style="width:100%">Plus tard</button>`);
     S.settings.newsSeen = ID; if (y) S.settings.wrappedAsk = y; save();
   }

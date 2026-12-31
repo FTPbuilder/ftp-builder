@@ -26,7 +26,7 @@ await pg.evaluate(() => { window._down = false; const q = rows => { let a = 0, z
 await pg.evaluate(() => { Garage.Adm.is = true; Garage.Adm.uid = 'me'; render(); }); eq(/Aperçu admin/.test(await pg.locator('.wr-ban').innerText()), true, 'décembre : aperçu pour l\'admin'); await pg.evaluate(() => { Garage.Adm.is = false; });
 
 // nouveautés
-eq(await pg.evaluate(() => News.due()), true, 'nouveautés à montrer'); await pg.evaluate(() => News.show()); eq([await pg.locator('#dlg [data-news]').count(), /Dès le 1er janvier/.test(await pg.locator('#dlg').innerText())], [4, true], 'quatre nouveautés et l\'annonce du récap'); await pg.waitForTimeout(300); await pg.screenshot({ path: out + '/news.png' });
+eq(await pg.evaluate(() => News.due()), true, 'nouveautés à montrer'); await pg.evaluate(() => News.show()); eq([await pg.locator('#dlg [data-news]').count(), /janvier|2026|année/i.test(await pg.locator('#dlg').innerText())], [4, false], 'quatre nouveautés, sans dévoiler le récap'); await pg.waitForTimeout(300); await pg.screenshot({ path: out + '/news.png' });
 await pg.click('[data-news="1"]'); eq(await pg.evaluate(() => [TAB, PROFILE_PANE, dlg.open, News.due()]), ['profile', 'settings', false, false], 'bouton suivi, fenêtre montrée une seule fois');
 
 // janvier
