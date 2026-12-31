@@ -66,66 +66,77 @@ const Wrapped = (() => {
   }
 
   /* ---------- pages ---------- */
-  const PAL = { a:['#ff5a36','#ffd23f','#2b0a3d'], b:['#5b2bff','#2a0a7a','#ff5fce'], c:['#00a98f','#ffe45c','#073b4c'], d:['#1b1464','#ff7a2f','#3a2fd6'], e:['#e5174f','#ffb03a','#3a0ca3'], f:['#0b6bff','#b8ff5c','#101a5c'], g:['#2b0a3d','#ff5a36','#ffd23f'] };
-  const big = (v, u, d = 0) => `<div class="wr-big" data-n="${v}" data-d="${d}"><span>${nb(v, d)}</span>${u ? `<small>${u}</small>` : ''}</div>`;
-  const row = (a, b, w) => `<div class="wr-row"><span>${a}</span><b>${b}</b>${w != null ? `<i style="--w:${Math.max(3, w)}%"></i>` : ''}</div>`;
-  const cut = (L, n, f) => L.slice(0, n).map(f).join('') + (L.length > n ? `<p class="wr-n">et ${L.length - n} autre${L.length - n > 1 ? 's' : ''}</p>` : '');
+  // une couleur franche par page : fond, encre, accent (le dégradé granuleux est dans index.html)
+  const PAL = { a:['#ff5a2b','#0d0b10','#ffd9c9'], b:['#d4ff3f','#0d0b10','#0d0b10'], e:['#0d0b10','#ff8be0','#fff'], c:['#4a35ff','#f6f1e7','#d4ff3f'], d:['#0d0b10','#f6f1e7','#d4ff3f'], f:['#ffb21f','#0d0b10','#ff4a1c'], g:['#f6f1e7','#0d0b10','#ff5a2b'] };
+  const fit = (t, c = '', mx = 34) => `<div class="wr-fit ${c}" data-mx="${mx}"><span>${t}</span></div>`; // texte ajusté à la largeur de l'écran
+  // grand nombre : sur deux lignes au-delà de 9 999
+  const big = (v, u) => { const s = nb(v), i = Math.round(v) > 9999 ? s.lastIndexOf('\u202f') : -1, two = i > 0;
+    return `<div class="wr-big" data-n="${v}">${two ? fit(s.slice(0, i), 'a', 21) + fit(s.slice(i + 1), 'b', 21) : fit(s, 'a', 26)}</div><p class="wr-u">${u}</p>`; };
+  const kick = t => `<p class="wr-k">${t}</p>`, fact = (v, l) => `<div class="wr-f"><b>${v}</b><span>${l}</span></div>`;
+  function curve(best){ // courbe de puissance pleine largeur
+    const hi = best[0][1], X = i => best.length > 1 ? 34 + i*(322/(best.length - 1)) : 195, Yv = v => 176 - 118*v/hi, pt = best.map(([, v], i) => [X(i), Yv(v)]);
+    const d = pt.map(([x, y], i) => i ? `C${(pt[i - 1][0] + x)/2} ${pt[i - 1][1]} ${(pt[i - 1][0] + x)/2} ${y} ${x} ${y}` : `M-10 ${y - 16}L${x} ${y}`).join('') + `L400 ${pt.at(-1)[1] + 8}`;
+    return `<div class="wr-cv"><svg viewBox="0 0 390 240" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wrg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#d4ff3f"/><stop offset="1" stop-color="#ff5a2b" stop-opacity=".15"/></linearGradient></defs><path d="${d}V240H-10Z" fill="url(#wrg)"/></svg>
+      ${best.map(([l, v], i) => `<div style="left:${X(i)/3.9}%;top:${pt[i][1]/2.4}%"><b>${nb(v)}</b><span>${l.replace('secondes', 's').replace('minutes', 'min').replace('minute', 'min')}</span></div>`).join('')}</div>`; }
   function pages(D){
-    const P = [], hrs = D.min/60, Y = D.y + 1, late = D.first > `${D.y}-01-20`;
-    P.push(['a', `<p class="wr-k">FTP Builder</p><div class="wr-year">${D.y}</div><h1>${D.name ? `${esc(D.name)}, voilà` : 'Voilà'} ton année de sport.</h1><p class="wr-n">${late ? `Tes séances enregistrées depuis le ${fmtShort(D.first)}.` : 'Toutes tes séances enregistrées.'} Hors vélotaf et marche.</p>`]);
-    const S1 = [...D.sports].sort((a, b) => b.n - a.n);
-    P.push(['b', `<p class="wr-k">Tes séances</p>${big(D.n, D.n > 1 ? 'séances' : 'séance')}<p class="wr-t">Tu as bougé ${pl(D.days, 'jour')} sur l'année.</p><div class="wr-l">${cut(S1, 7, s => row(`${s.ic} ${esc(s.l)}`, `${nb(s.n)}${s.km >= 1 ? `<em> · ${nb(s.km)} km</em>` : ''}`, s.n/S1[0].n*100))}</div>`]);
-    if (D.st.length) P.push(['e', `<p class="wr-k">Tes exercices</p><h1>Côté renfo, tu n'as pas chômé.</h1><div class="wr-l">${cut(D.st, 8, s => row(esc(s.n), s.t))}</div>`]);
+    const P = [], hrs = D.min/60, Y = D.y + 1, late = D.first > `${D.y}-01-20`, yr = y => fit(String(y).slice(0, 2), 'a', 27) + fit(String(y).slice(2), 'b', 27);
+    P.push(['a', `${kick('FTP Builder')}<div class="wr-yr" role="img" aria-label="${D.y}">${yr(D.y)}</div><div class="wr-bt"><h1>${D.name ? `${esc(D.name)}, voilà` : 'Voilà'} ton année de sport.</h1><p class="wr-n">${late ? `Séances enregistrées depuis le ${fmtShort(D.first)}` : 'Toutes tes séances enregistrées'}, hors vélotaf et marche.</p></div>`]);
+    const S1 = [...D.sports].sort((a, b) => b.n - a.n), more = S1.length > 6 ? S1.length - 6 : 0;
+    P.push(['b', `${kick('Séances')}${big(D.n, `${D.n > 1 ? 'séances' : 'séance'}, ${pl(D.days, 'jour')} à bouger`)}<div class="wr-bars">${S1.slice(0, 6).map((s, i) => `<div style="--w:${64 + 36*s.n/S1[0].n}%;--i:${i}"><b>${nb(s.n)}</b><span>${esc(s.l)}</span>${s.km >= 1 ? `<em>${nb(s.km)} km</em>` : ''}</div>`).join('')}</div>${more ? `<p class="wr-n">et ${more} autre${more > 1 ? 's sports' : ' sport'}</p>` : ''}`]);
+    if (D.st.length) { const [x, ...r] = D.st, [v, ...u] = (x.t.includes(' h ') ? x.t.replace(/ /g, '') : x.t).split(' '), reps = u[0] === 'reps';
+      P.push(['e', `${kick('Renfo')}${fit(esc(v), 'a', 24)}${reps || !u.length ? '' : fit(esc(u.join(' ')), 'b', 15)}<p class="wr-u">${reps ? 'répétitions : ' : ''}${esc(reps ? x.n.toLowerCase() : x.n)}</p><div class="wr-ex">${r.slice(0, 6).map(o => fact(o.t, esc(o.n))).join('')}</div>${r.length > 6 ? `<p class="wr-n">et ${pl(r.length - 6, 'autre exercice').replace('autre exercices', 'autres exercices')}</p>` : ''}`]); }
     const S2 = [...D.sports].sort((a, b) => b.min - a.min), mx = Math.max(...D.mon, 1);
-    P.push(['c', `<p class="wr-k">Ton temps de sport</p>${big(Math.round(hrs), 'heures')}<p class="wr-t">${hrs >= 48 ? `Soit ${nb(hrs/24, 1)} jours sans s'arrêter. ` : ''}Ton plus gros mois : ${ML[D.bm]}, ${fmtHM(D.mon[D.bm]/60)}.</p>
-      <div class="wr-m" role="img" aria-label="Heures par mois">${D.mon.map((m, i) => `<div class="${i === D.bm ? 'on' : ''}"><i style="--h:${m ? Math.max(4, m/mx*100) : 1.5}%"></i><span>${ML[i][0].toUpperCase()}</span></div>`).join('')}</div><div class="wr-l">${S2.slice(0, 3).map(s => row(`${s.ic} ${esc(s.l)}`, fmtHM(s.min/60))).join('')}</div>`]);
+    P.push(['c', `${kick('Temps de sport')}${big(Math.round(hrs), `heures${hrs >= 48 ? `, soit ${nb(hrs/24, 1)} jours sans s'arrêter` : ''}`)}<p class="wr-t">Surtout ${S2[0].l.toLowerCase()} (${fmtHM(S2[0].min/60)}). Ton plus gros mois : ${ML[D.bm]}, ${fmtHM(D.mon[D.bm]/60)}.</p>
+      <div class="wr-m" role="img" aria-label="Heures par mois">${D.mon.map((m, i) => `<div class="${i === D.bm ? 'on' : ''}" style="--h:${m ? Math.max(14, m/mx*100) : 9}%;--i:${i}"><span>${ML[i][0].toUpperCase()}</span></div>`).join('')}</div>`]);
     if (D.pw) { const p = D.pw, up = p.f1 && p.f0 && p.f1 > p.f0 ? p.f1 - p.f0 : 0;
-      P.push(['d', `<p class="wr-k">Tes watts</p>${p.f1 ? big(p.f1, 'W de FTP') : big(p.avg, 'W en moyenne')}<p class="wr-t">${up ? `${nb(up)} W de plus qu'au départ. ` : ''}${p.kwh >= 1 ? `Tu as produit ${nb(p.kwh, 1)} kWh : de quoi éclairer une ampoule LED pendant ${nb(p.kwh/0.008)} heures.` : `${pl(p.n, 'sortie')} au capteur.`}</p><div class="wr-l">${p.best.map(([l, v]) => row(`Meilleures ${l}`.replace('Meilleures 1 minute', 'Meilleure minute'), nb(v) + ' W', v/p.best[0][1]*100)).join('')}${p.f1 ? row('Puissance moyenne', nb(p.avg) + ' W') : ''}</div>`]); }
-    const K = {}; for (const s of D.sports) K[s.l] = s;
-    P.push(['f', `<p class="wr-k">Ton énergie</p>${big(Math.round(D.kc.tot/10)*10, 'kcal')}<p class="wr-t">Dépensées à l'entraînement, environ ${nb(Math.round(D.kc.tot/D.n/10)*10)} par séance.</p><div class="wr-l">${D.top ? row('Ta séance la plus intense en énergie', `${nb(Math.round(D.top.kcal/10)*10)} kcal<em> · ${fmtShort(D.top.date)}</em>`) : ''}${D.long ? row('Ta plus longue séance', `${fmtHM(D.long.min/60)}<em> · ${fmtShort(D.long.date)}</em>`) : ''}</div>${D.kc.est >= 0.05 ? `<p class="wr-n">Dont ${Math.round(D.kc.est*100)} % estimées, faute de mesure de la montre.</p>` : ''}`]);
-    P.push(['g', `<p class="wr-k">Et maintenant</p><div class="wr-year">${Y}</div>${D.goals.length ? `<h1>Le cap est fixé. On y va ensemble.</h1><div class="wr-l">${D.goals.map(([ic, t, s]) => row(`${ic} ${esc(t)}`, `<em>${esc(s)}</em>`)).join('')}</div>` : '<h1>Une séance après l\'autre, à ton rythme.</h1><p class="wr-t">Et si tu te fixais un objectif ?</p>'}
-      <p class="wr-t">Bonne année${D.name ? ' ' + esc(D.name) : ''} !</p><div class="wr-btn"><button data-wr="share">Partager mon année</button>${D.goals.length ? '' : '<button class="alt" data-wr="goal">Me fixer un objectif</button>'}</div>`]);
+      P.push(['d', `${kick('Puissance')}${p.f1 ? big(p.f1, `watts de FTP${up ? `, ${nb(up)} de plus qu'au départ` : ''}`) : big(p.avg, 'watts en moyenne')}<p class="wr-t">${p.kwh >= 1 ? `${nb(p.kwh, 1)} kWh produits à la pédale : une ampoule LED allumée ${nb(p.kwh/0.008)} heures.` : `${pl(p.n, 'sortie')} au capteur, ${nb(p.avg)} W en moyenne.`}</p>${p.best.length ? curve(p.best) : ''}`]); }
+    P.push(['f', `${kick('Énergie')}${big(Math.round(D.kc.tot/10)*10, 'kilocalories dépensées à l\'entraînement')}<div class="wr-bt"><div class="wr-ex">${fact(nb(Math.round(D.kc.tot/D.n/10)*10), 'kcal par séance')}${D.top ? fact(nb(Math.round(D.top.kcal/10)*10), `kcal au maximum, le ${fmtShort(D.top.date)}`) : ''}${D.long ? fact(fmtHM(D.long.min/60), `ta plus longue séance, le ${fmtShort(D.long.date)}`) : ''}</div>${D.kc.est >= 0.05 ? `<p class="wr-n">Dont ${Math.round(D.kc.est*100)} % estimées, faute de mesure de la montre.</p>` : ''}</div>`]);
+    P.push(['g', `${kick('Et maintenant')}<div class="wr-yr" role="img" aria-label="${Y}">${fit(String(Y), 'a', 24)}</div>${D.goals.length ? `<h1>Le cap est fixé. On y va ensemble.</h1><div class="wr-go">${D.goals.slice(0, 4).map(([, t, s], i) => `<div style="--i:${i}"><b>${esc(t)}</b><span>${esc(s)}</span></div>`).join('')}</div>${D.goals.length > 4 ? `<p class="wr-n">et ${D.goals.length - 4} autre${D.goals.length > 5 ? 's' : ''}</p>` : ''}` : '<h1>Une séance après l\'autre, à ton rythme.</h1><p class="wr-t">Et si tu te fixais un objectif ?</p>'}
+      <div class="wr-bt"><p class="wr-t">Bonne année${D.name ? ' ' + esc(D.name) : ''} !</p><div class="wr-btn"><button data-wr="share">Partager mon année</button>${D.goals.length ? '' : '<button class="alt" data-wr="goal">Me fixer un objectif</button>'}</div></div>`]);
     return P;
   }
-  // formes anguleuses : une composition par page
-  const SH = [['0 62%,100% 38%,100% 60%,0 84%', '58% 0,100% 0,100% 30%'], ['0 0,70% 0,0 26%', '0 88%,100% 70%,100% 100%,0 100%'], ['100% 0,100% 44%,62% 0', '0 74%,46% 100%,0 100%'], ['0 0,100% 0,100% 9%,0 24%', '100% 66%,100% 100%,40% 100%']];
-  const art = i => SH[i % SH.length].map((p, k) => `<i class="wr-s s${k}" style="clip-path:polygon(${p})"></i>`).join('');
+  // taille de chaque grand texte : toute la largeur, sans dépasser sa part de hauteur
+  function fitAll(sec){ sec.querySelectorAll('.wr-fit').forEach(f => { const s = f.firstElementChild; s.style.fontSize = '100px'; const w = s.getBoundingClientRect().width || 1; s.style.fontSize = Math.floor(Math.min(100*f.clientWidth*.95/w, innerHeight*f.dataset.mx/100)) + 'px'; }); }
+  addEventListener('resize', () => { const s = V?.P && document.querySelector('#wrapped .wr-p.on'); if (s) fitAll(s); });
   let V = null;
   const ov = () => { let el = document.getElementById('wrapped'); if (!el) { el = document.createElement('div'); el.id = 'wrapped'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); document.body.appendChild(el); } return el; };
   async function open(y = due()){
     if (!y) return; const el = ov(), n = Date.now(); V = { i: 0, n: 0, y, id: n }; closeDlg(); el.className = 'on pa'; document.body.style.overflow = 'hidden';
     el.innerHTML = '<button class="wr-x" data-wr="close" aria-label="Fermer">×</button><div class="wr-load">On rassemble ton année…</div>';
     try {
-      const [rows] = await Promise.all([rowsOf(y), document.fonts?.load('italic 900 40px "Nunito Wrapped"').catch(() => {})]); if (V?.id !== n) return;
+      const [rows] = await Promise.all([rowsOf(y), document.fonts?.load('800 40px "Unbounded Wrapped"').catch(() => {})]); if (V?.id !== n) return;
       const D = compute(y, rows); if (!D.n) { close(); return toast('Aucune séance enregistrée en ' + y); }
       const P = pages(D); V = { ...V, D, P, n: P.length };
       el.innerHTML = `<div class="wr-prog">${P.map(() => '<i><b></b></i>').join('')}</div><button class="wr-x" data-wr="close" aria-label="Fermer">×</button>
-        ${P.map(([c, h], i) => `<section class="wr-p" data-i="${i}">${art(i)}<div class="wr-in">${h}</div></section>`).join('')}<div class="wr-grain" aria-hidden="true"></div>
+        ${P.map(([c, h], i) => `<section class="wr-p c${c}" data-i="${i}"><div class="wr-in">${h}</div></section>`).join('')}<div class="wr-grain" aria-hidden="true"></div>
         <div class="wr-nav"><button data-wr="prev" aria-label="Page précédente"></button><button data-wr="next" aria-label="Page suivante"></button></div>`;
       show(0); if (year() === y && todayISO().slice(5, 7) === '01' && S.settings.wrappedSeen !== y) { S.settings.wrappedSeen = y; save(); }
     } catch (e) { console.warn('wrapped', e); if (V?.id === n) { close(); toast('Ton année n\'a pas pu être chargée : vérifie ta connexion puis réessaie'); } }
   }
   function show(i){
     const el = ov(); if (!V?.P) return; V.i = clamp(i, 0, V.n - 1); el.className = 'on p' + V.P[V.i][0];
-    const [bg, a, b] = PAL[V.P[V.i][0]]; el.style.setProperty('--bg', bg); el.style.setProperty('--a', a); el.style.setProperty('--b', b);
+    const [bg, ink, a] = PAL[V.P[V.i][0]]; el.style.setProperty('--bg', bg); el.style.setProperty('--ink', ink); el.style.setProperty('--a', a);
     el.querySelectorAll('.wr-p').forEach((s, k) => { s.classList.toggle('on', k === V.i); s.inert = k !== V.i; }); el.querySelectorAll('.wr-prog i').forEach((s, k) => s.className = k <= V.i ? 'on' : '');
-    const g = el.querySelector('.wr-p.on .wr-big'); if (!g || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const to = +g.dataset.n, d = +g.dataset.d, sp = g.querySelector('span'), t0 = performance.now(), id = V.id, at = V.i;
-    const step = t => { if (V?.id !== id || V.i !== at) { sp.textContent = nb(to, d); return; } const k = Math.min(1, (t - t0)/900); sp.textContent = nb(to*(1 - (1 - k)**3), d); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step);
+    const sec = el.querySelector('.wr-p.on'); sec.scrollTop = 0; fitAll(sec);
+    const g = sec.querySelector('.wr-big'), sp = g?.querySelectorAll('span'); if (sp?.length !== 1 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = +g.dataset.n, t0 = performance.now(), id = V.id, at = V.i; // compteur, taille déjà réglée sur le nombre final
+    const step = t => { if (V?.id !== id || V.i !== at) { sp[0].textContent = nb(to); return; } const k = Math.min(1, (t - t0)/900); sp[0].textContent = nb(Math.round(to*(1 - (1 - k)**3))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step);
   }
   function close(){ const el = document.getElementById('wrapped'); if (el) { el.className = ''; el.innerHTML = ''; } document.body.style.overflow = ''; V = null; render(); }
 
   /* ---------- image à partager (1080 × 1920) ---------- */
   function card(D){
-    const W = 1080, H = 1920, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = W; c.height = H; const [bg, a, b] = PAL.a, F = s => `italic 900 ${s}px "Nunito Wrapped",system-ui,sans-serif`;
-    const poly = (col, p) => { g.fillStyle = col; g.beginPath(); p.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x*W, y*H)); g.fill(); };
-    g.fillStyle = bg; g.fillRect(0, 0, W, H); poly(a, [[.5, 0], [1, 0], [1, .2]]); poly(b, [[0, .3], [1, .22], [1, 1], [0, 1]]);
-    const im = g.getImageData(0, 0, W, H), px = im.data; for (let i = 0; i < px.length; i += 4) { const r = (Math.random() - .5)*38; px[i] += r; px[i + 1] += r; px[i + 2] += r; } g.putImageData(im, 0, 0);
-    const T = (t, x, y, s, col, mw = W - 2*x) => { g.fillStyle = col; do g.font = F(s); while (g.measureText(t).width > mw && (s -= 4) > 20); g.fillText(t, x, y); };
-    T(D.name ? `L'année ${/^[aeiouyhàâéèêëîïôûü]/i.test(D.name) ? "d'" : 'de '}${D.name}` : 'Mon année', 80, 170, 62, '#fff', 560); T(String(D.y), 70, 420, 300, '#fff');
-    const L = [[nb(D.n), D.n > 1 ? 'séances' : 'séance'], [nb(Math.round(D.min/60)), 'heures de sport'], ...(D.pw?.f1 ? [[nb(D.pw.f1) + ' W', 'de FTP']] : []), [nb(Math.round(D.kc.tot/10)*10), 'kcal dépensées']];
-    const h = L.length > 3 ? 290 : 350; L.forEach(([v, l], i) => { const y = 740 + i*h; T(v, 80, y, 170, a); T(l, 84, y + 68, 54, '#fff'); });
-    T('FTP Builder', 80, H - 80, 48, a); return c;
+    const W = 1080, H = 1920, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = W; c.height = H; const ink = '#0d0b10';
+    const glow = (x, y, r, col) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, col); q.addColorStop(1, col + '00'); g.fillStyle = q; g.fillRect(0, 0, W, H); };
+    g.fillStyle = '#ff5a2b'; g.fillRect(0, 0, W, H); glow(980, 180, 900, '#ff8be0'); glow(60, 1000, 800, '#ffb21f'); glow(1000, 1300, 700, '#ff3d12');
+    g.fillStyle = ink; g.beginPath(); g.moveTo(0, 1180); g.lineTo(W, 1060); g.lineTo(W, H); g.lineTo(0, H); g.fill();
+    const im = g.getImageData(0, 0, W, H), px = im.data; for (let i = 0; i < px.length; i += 4) { const r = (Math.random() - .5)*44; px[i] += r; px[i + 1] += r; px[i + 2] += r; } g.putImageData(im, 0, 0);
+    const F = s => `800 ${s}px "Unbounded Wrapped",system-ui,sans-serif`, T = (t, x, y, s, col, mw, sk = -.14) => { g.save(); g.font = F(s); while (g.measureText(t).width > mw && s > 18) g.font = F(s -= 3); g.fillStyle = col; g.translate(x, y); g.transform(1, 0, sk, 1, 0, 0); g.fillText(t, 0, 0); g.restore(); };
+    const I = (t, x, y, s, col, mw) => { g.font = `600 ${s}px Inter,system-ui,sans-serif`; while (g.measureText(t).width > mw && s > 18) g.font = `600 ${s -= 2}px Inter,system-ui,sans-serif`; g.fillStyle = col; g.fillText(t, x, y); };
+    I(D.name ? `L'année ${/^[aeiouyhàâéèêëîïôûü]/i.test(D.name) ? "d'" : 'de '}${D.name}` : 'Mon année', 72, 130, 46, ink, 700); I('FTP Builder', 72, H - 72, 38, '#d4ff3f', 500);
+    T(String(D.y).slice(0, 2), 80, 560, 480, ink, 900); T(String(D.y).slice(2), 80, 970, 480, ink, 900);
+    const L = [[nb(D.n), D.n > 1 ? 'séances' : 'séance'], [nb(Math.round(D.min/60)), 'heures de sport'], ...(D.pw?.f1 ? [[nb(D.pw.f1), 'watts de FTP']] : []), [nb(Math.round(D.kc.tot/10)*10), 'kcal dépensées']];
+    L.forEach(([v, l], i) => { const x = 72 + (i % 2)*490, y = 1390 + Math.floor(i/2)*230; T(v, x + 6, y, 104, '#f6f1e7', 420); I(l, x, y + 58, 38, '#f6f1e7', 430); }); return c;
   }
   async function share(){
     const D = V?.D; if (!D) return; const blob = await new Promise(r => card(D).toBlob(r, 'image/png')), f = new File([blob], `mon-annee-${D.y}.png`, { type: 'image/png' });
