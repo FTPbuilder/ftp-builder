@@ -2,7 +2,7 @@
 // FTP Builder · dialogues
 /* ============ dialogues ============ */
 const dlg = $('#dlg'), dlgBody = $('#dlgBody');
-function openDlg(html){ dlgBody.innerHTML = `<button class="x" data-close aria-label="Fermer">×</button>` + html; if (!dlg.open) dlg.showModal(); }
+function openDlg(html){ dlg.classList.remove('page'); dlgBody.innerHTML = `<button class="x" data-close aria-label="Fermer">×</button>` + html; if (!dlg.open) dlg.showModal(); }
 function closeDlg(){ if (dlg.open) dlg.close(); }
 dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) closeDlg(); });
 
@@ -238,6 +238,7 @@ function activityDlg(id){
   const tk = $('#tKeep'); if (tk) tk.onclick = () => { a.testDone = true; save(); render(); activityDlg(a.id); toast(`FTP gardée à ${S.profile.ftp} W`); };
   $('#editAct').onclick = () => editActDlg(a.id);
   $('#delAct').onclick = () => { if (pl) { pl.status = 'planned'; pl.activityId = null; } if (a.healthStart) (S.dismissedHealth ||= []).push(a.healthStart); S.activities = S.activities.filter(x=>x.id!==a.id); save(); closeDlg(); render(); toast('Activité supprimée'); };
+  ActPage.dress('a:' + a.id);
 }
 
 // retire la version « Apple Santé » d'une sortie quand une version plus riche (puissance) arrive

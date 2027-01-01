@@ -226,6 +226,8 @@ const Cloud = (() => {
       if (pl && pl.status === 'planned') { pl.status = 'done'; pl.activityId = a.id; }
     }
     if (n) S.activities.sort((x, y) => x.date.localeCompare(y.date));
+    // noms, amis et musiques ajoutés aux activités : le plus récent l'emporte
+    for (const [k, v] of Object.entries(remote.posts || {})) if (!(S.posts?.[k]?.at >= v.at)) { (S.posts ||= {})[k] = v; n++; }
     // défis : saisies faites sur l'autre appareil (journal horodaté) ajoutées à ce jour-là
     for (const rc of remote.challenges || []) {
       const c = (S.challenges || []).find(x => x.id === rc.id);

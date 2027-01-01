@@ -841,6 +841,7 @@ function sportSessionDlg(ref){
     ${sp === 'swim' || sp === 'run' ? `<div id="rcCmp" data-ref="${esc(x.ref)}"></div>` : ''}
     ${sp === 'swim' || sp === 'run' ? (recompSavedHTML(x) || `<div class="row" style="margin-top:12px"><button class="btn" data-recomp="${esc(x.ref)}">🧩 Recomposer la séance</button><span class="tiny muted">bloc par bloc : séries, sprints, récup</span></div>`) : ''}
     <p class="tiny muted" style="margin-top:10px">Efficacité = mètres parcourus par battement cardiaque : à allure égale, elle monte quand tu progresses.</p>`);
+  ActPage.dress(ref);
   if (sp === 'swim' || sp === 'run') { rcVizFill(x); RunCmp.mount(x); }
 }
 // fiche séance : séance recomposée en barre + courbes allure / FC (détail Intervals chargé à la demande)
