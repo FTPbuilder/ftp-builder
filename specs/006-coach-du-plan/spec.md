@@ -36,7 +36,7 @@ Nat et course : il faut un ressenti ou une séance recomposée, sinon il n'y a r
 ## Requirements *(mandatory)*
 
 - **FR-001**: Aucun envoi à l'IA sans accord explicite (`S.settings.aiCoach`), vérifié aussi côté serveur, révocable dans Réglages.
-- **FR-002**: Le coach DOIT être réservé aux 18 ans et plus (date de naissance du compte, sinon âge déclaré), contrôle côté serveur.
+- **FR-002**: Le coach DOIT être réservé aux 18 ans et plus (date de naissance du compte, sinon âge déclaré), contrôle côté serveur. L'inscription à l'app passe aussi de 15 à 18 ans (`MIN_AGE`).
 - **FR-003**: Ni nom, ni e-mail, ni âge, ni GPS dans le contexte envoyé.
 - **FR-004**: Toute réponse hors liste (option, séance, date, type) DOIT être rejetée côté serveur (`coach.ts`).
 - **FR-005**: Un changement ne DOIT jamais créer deux séances dures à moins de 48 h, plus de 2 séances par jour, ni une séance pendant une absence ou après la course.

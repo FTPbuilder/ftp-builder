@@ -1862,7 +1862,7 @@ function readForm(base){
   for (const k of ['weightKg','heightCm','ftp','hrMax','goalFtp','minSessions','ctl0','warmupMin','runVolumeKm']) if (fd.has(k)) p[k] = fd.get(k) === '' ? '' : +fd.get(k);
   if (fd.has('runLevel')) p.runLevel = fd.get('runLevel');
   if (fd.has('poolPerWeek')) p.swimAccess = { poolPerWeek: +fd.get('poolPerWeek') || 1, openPerWeek: +fd.get('openPerWeek') || 0, wetsuit: fd.get('wetsuit') === '1' };
-  if (fd.get('birthDate') && !underAge({ birthDate: fd.get('birthDate') })) { p.birthDate = fd.get('birthDate'); p.age = ageFrom(p.birthDate); } // moins de 15 ans : date refusée, l'ancienne reste
+  if (fd.get('birthDate') && !underAge({ birthDate: fd.get('birthDate') })) { p.birthDate = fd.get('birthDate'); p.age = ageFrom(p.birthDate); } // moins de 18 ans : date refusée, l'ancienne reste
   if (fd.has('eq_hr')) p.equip = { ...(p.equip || {}), ...(fd.has('eq_trainer') ? { trainer: fd.get('eq_trainer'), pm: fd.get('eq_pm') === '1' } : {}), hr: fd.get('eq_hr') === '1', device: fd.get('eq_device') }; // le sport change via SportSwitch
   if (fd.has('holidays')) { p.otherSports = !!fd.get('otherSports'); p.holidays = !!fd.get('holidays'); }
   f.querySelectorAll('.day[data-day]').forEach(el => { const d = +el.dataset.day; p.days[d].max = +el.querySelector('input').value || 60; });
