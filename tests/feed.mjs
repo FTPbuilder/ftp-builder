@@ -7,6 +7,7 @@ const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.pu
 let tiles = 0; await pg.route('**/tile.openstreetmap.org/**', r => { tiles++; r.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#f2efe9"/><path d="M0 90L256 150M120 0V256" stroke="#f7c67a" stroke-width="6"/></svg>' }); });
 // FONT = fichier woff2 de Barlow Condensed 800 italique : mesure les libellés avec la vraie police (Google Fonts absent hors ligne)
 if (process.env.FONT) { const f = (await import('fs')).readFileSync(process.env.FONT).toString('base64'); await pg.route('**/fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: `@font-face{font-family:"Barlow Condensed";font-style:italic;font-weight:800;src:url(data:font/woff2;base64,${f})}` })); }
+await pg.route('**/maplibre-gl*', r => r.abort()); // pas de fond vectoriel dans le test : on vérifie le secours OpenStreetMap
 await pg.addInitScript(() => {
   const ts = s => Math.floor(Date.parse(s)/1000), days = Object.fromEntries([0,1,2,3,4,5,6].map(d => [d, { avail:true, max:75 }])), A = (id, d, o) => ({ id, date:d.slice(0, 10), startTs:ts(d), source:'intervals', ...o });
   localStorage.setItem('ftpb_state_v1', JSON.stringify({ version:1, updatedAt:Date.now(), profile:{ name:'A', sex:'M', age:28, weightKg:83, heightCm:180, ftp:260, hrMax:190, goalFtp:300, goalDate:'2027-03-05', endDate:'2027-03-15', minSessions:35, startDate:'2026-10-21', days, keyPerWeek:2, optionalPerWeek:0, testProtocol:'ramp', intensityAdj:1, ctl0:40 }, plan:[],
@@ -31,7 +32,13 @@ assert(/10 km/.test(P[0]) && /5'00 \/km/.test(P[0]) && /64 m/.test(P[0]), 'cours
 assert(await pg.locator('.fmap').count() === 2 && await pg.locator('.fspark').count() === 1, 'carré de trace sur les sorties GPS seulement, courbe sur le home trainer');
 const r = await pg.locator('.fmap').first().boundingBox(); assert(Math.abs(r.width - r.height) < 1 && r.width > 300, `grand carré (${Math.round(r.width)} px)`);
 const pos = () => pg.evaluate(() => document.querySelector('.fmap')._pos); const p0 = await pos(); await pg.waitForTimeout(500); const p1 = await pos();
-assert(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 5, 'le point avance sur le tracé'); assert(tiles > 3 && await pg.locator('.fmap .fattr').first().isVisible(), `plan OpenStreetMap et crédit (${tiles} tuiles)`);
+assert(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 5, 'le point avance sur le tracé'); assert(tiles > 3 && await pg.locator('.fmap .fattr').first().isVisible(), `secours OpenStreetMap et crédit (${tiles} tuiles)`);
+// style du fond : valide pour MapLibre, en clair et en sombre
+if (process.env.SCRATCH) { const { createRequire } = await import('module'); let V = null; try { V = createRequire(process.env.SCRATCH + '/node_modules/x.js')('@maplibre/maplibre-gl-style-spec'); } catch {}
+  if (V) for (const k of ['dark', 'light']) { const e = V.validateStyleMin(await pg.evaluate(k => MapSnap.style(k), k)); assert(!e.length, `style ${k} valide ${e.map(x => x.message).join(' ; ')}`); } }
+// hors de l'écran, le carré rend ses canvas ; il revient en remontant
+await pg.evaluate(() => scrollTo(0, 99999)); await pg.waitForTimeout(400); assert(await pg.evaluate(() => document.querySelector('.fmap').querySelectorAll('canvas').length) === 0, 'mémoire rendue hors écran');
+await pg.evaluate(() => scrollTo(0, 0)); await pg.waitForTimeout(600); assert(await pg.evaluate(() => document.querySelector('.fmap').querySelectorAll('canvas').length) === 2, 'carré redessiné au retour');
 if (process.env.SHOT) { await pg.waitForTimeout(1500); await pg.screenshot({ path: process.env.SHOT + '/feed.png' }); await pg.evaluate(() => scrollTo(0, 1050)); await pg.waitForTimeout(500); await pg.screenshot({ path: process.env.SHOT + '/feed2.png' }); await pg.evaluate(() => scrollTo(0, 0)); }
 await pg.tap('.fpost .fhead'); await pg.waitForTimeout(200); assert(/Course à pied/.test(await pg.locator('#dlg').innerText()), 'toucher une publication ouvre la fiche'); await pg.evaluate(() => closeDlg());
 const op = await pg.evaluate(() => { const o = Feed.items().find(x => x.key === 'a:v1'); return !!o && o.gps; }); assert(op, 'sortie vélo GPS');

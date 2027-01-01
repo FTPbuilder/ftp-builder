@@ -539,5 +539,5 @@ const Library = (() => {
     catch (er) { S.gpxShare = !on; save(); e.target.checked = !on; toast('Partage impossible pour l\'instant : ' + (er?.message || er)); } });
 
   const wipeLocal = () => { try { indexedDB.deleteDatabase('ftpb-photos'); localStorage.removeItem(PUSH_KEY); } catch {} };
-  return { addBtnHTML, addFromActivity, wipeLocal, squaresHTML, racesHTML, gpxPane, climbsPane, parseGPX, toGPX, pushBook, autoRace, get FR(){ return FR; } };
+  return { loadML, addBtnHTML, addFromActivity, wipeLocal, squaresHTML, racesHTML, gpxPane, climbsPane, parseGPX, toGPX, pushBook, autoRace, get FR(){ return FR; } };
 })();
