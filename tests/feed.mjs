@@ -4,7 +4,7 @@ const assert = (c, m) => { if (!c) { console.error('ÉCHEC', m); process.exitCod
 const b = await pw.chromium.launch(); const ctx = await b.newContext({ ...pw.devices['iPhone 13'] });
 const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.push(e.message));
 // tuile factice : on vérifie l'assemblage du fond sans réseau
-let tiles = 0; await pg.route('**/World_Imagery/**', r => { tiles++; r.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#5b7a4a"/><path d="M0 90L256 150M120 0V256" stroke="#9aa68a" stroke-width="6"/></svg>' }); });
+let tiles = 0; await pg.route('**/tile.openstreetmap.org/**', r => { tiles++; r.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#f2efe9"/><path d="M0 90L256 150M120 0V256" stroke="#f7c67a" stroke-width="6"/></svg>' }); });
 // FONT = fichier woff2 de Barlow Condensed 800 italique : mesure les libellés avec la vraie police (Google Fonts absent hors ligne)
 if (process.env.FONT) { const f = (await import('fs')).readFileSync(process.env.FONT).toString('base64'); await pg.route('**/fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: `@font-face{font-family:"Barlow Condensed";font-style:italic;font-weight:800;src:url(data:font/woff2;base64,${f})}` })); }
 await pg.addInitScript(() => {
@@ -31,7 +31,7 @@ assert(/10 km/.test(P[0]) && /5'00 \/km/.test(P[0]) && /64 m/.test(P[0]), 'cours
 assert(await pg.locator('.fmap').count() === 2 && await pg.locator('.fspark').count() === 1, 'carré de trace sur les sorties GPS seulement, courbe sur le home trainer');
 const r = await pg.locator('.fmap').first().boundingBox(); assert(Math.abs(r.width - r.height) < 1 && r.width > 300, `grand carré (${Math.round(r.width)} px)`);
 const pos = () => pg.evaluate(() => document.querySelector('.fmap')._pos); const p0 = await pos(); await pg.waitForTimeout(500); const p1 = await pos();
-assert(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 5, 'le point avance sur le tracé'); assert(tiles > 3 && await pg.locator('.fmap .fattr').first().isVisible(), `fond satellite et crédit (${tiles} tuiles)`);
+assert(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 5, 'le point avance sur le tracé'); assert(tiles > 3 && await pg.locator('.fmap .fattr').first().isVisible(), `plan OpenStreetMap et crédit (${tiles} tuiles)`);
 if (process.env.SHOT) { await pg.waitForTimeout(1500); await pg.screenshot({ path: process.env.SHOT + '/feed.png' }); await pg.evaluate(() => scrollTo(0, 1050)); await pg.waitForTimeout(500); await pg.screenshot({ path: process.env.SHOT + '/feed2.png' }); await pg.evaluate(() => scrollTo(0, 0)); }
 await pg.tap('.fpost .fhead'); await pg.waitForTimeout(200); assert(/Course à pied/.test(await pg.locator('#dlg').innerText()), 'toucher une publication ouvre la fiche'); await pg.evaluate(() => closeDlg());
 const op = await pg.evaluate(() => { const o = Feed.items().find(x => x.key === 'a:v1'); return !!o && o.gps; }); assert(op, 'sortie vélo GPS');

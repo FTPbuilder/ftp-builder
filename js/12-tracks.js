@@ -233,5 +233,5 @@ const Track3D = (() => {
   }
   fs.addEventListener('close', () => { if (V) { V.dispose(); V = null; } fs.classList.remove('fs3d'); });
   document.addEventListener('click', e => { const b = e.target.closest('[data-track3d]'); if (!b) return; open(S.activities.find(a => a.id === b.dataset.track3d)); });
-  return { open, heat, SAT };
+  return { open, heat };
 })();

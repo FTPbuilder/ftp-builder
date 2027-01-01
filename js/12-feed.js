@@ -36,7 +36,7 @@ const Feed = (() => {
     if (hr) k.push(['FC moy.', `${Math.round(hr)} bpm`]);
     return k.slice(0, 4);
   }
-  const square = x => `<button type="button" class="fmap" data-feedmap="${esc(x.key)}" aria-label="Voir le tracé en 3D : ${esc(title(x))}"><span class="fattr" hidden>Imagerie © Esri, Maxar, Earthstar Geographics</span></button>`;
+  const square = x => `<button type="button" class="fmap" data-feedmap="${esc(x.key)}" aria-label="Voir le tracé en 3D : ${esc(title(x))}"><span class="fattr" hidden>© les contributeurs OpenStreetMap</span></button>`;
   // home trainer : courbe de puissance (sinon de FC) à la place du tracé
   function spark(x){
     const v = x.a && !x.gps && (x.a.pwSample || x.a.hrSample); if (!v || v.length < 20) return '';
@@ -70,7 +70,8 @@ const Feed = (() => {
     } catch (e) { console.warn('fil : tracés', e); }
   }
 
-  // ---- carré : fond satellite + tracé coloré selon l'altitude (dessinés une fois), point mobile par-dessus
+  // ---- carré : plan OpenStreetMap + tracé coloré selon l'altitude (dessinés une fois), point mobile par-dessus
+  const OSM = (z, y, x) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
   const mx = lon => (lon + 180)/360, my = lat => { const r = lat*Math.PI/180; return (1 - Math.log(Math.tan(r) + 1/Math.cos(r))/Math.PI)/2; };
   function project(tr){
     const X = tr.lon.map(mx), Y = tr.lat.map(my), x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y);
@@ -89,15 +90,15 @@ const Feed = (() => {
   function base(key){
     if (bases.has(key)) { const b = bases.get(key); bases.delete(key); bases.set(key, b); return b; }
     const tr = tracks[key], P = project(tr), cv = document.createElement('canvas'); cv.width = cv.height = SIZE; cv.className = 'fbase';
-    const g = cv.getContext('2d'), b = { cv, P, sat: false }; g.fillStyle = '#0a1020'; g.fillRect(0, 0, SIZE, SIZE); drawTrack(g, P, tr);
+    const g = cv.getContext('2d'), b = { cv, P, map: false }; g.fillStyle = '#e9e5dc'; g.fillRect(0, 0, SIZE, SIZE); drawTrack(g, P, tr);
     bases.set(key, b); if (bases.size > 12) bases.delete(bases.keys().next().value); // mémoire des téléphones
-    const z = Math.max(2, Math.min(17, Math.round(Math.log2(P.k/256)))), N = 2**z, s = P.k/N, tiles = [];
+    const z = Math.max(2, Math.min(17, Math.round(Math.log2(P.k/400)))), N = 2**z, s = P.k/N, tiles = []; // tuiles agrandies : noms lisibles sur téléphone, peu de requêtes
     for (let ty = Math.floor(P.oy*N); ty*s < P.oy*P.k + SIZE; ty++) for (let tx = Math.floor(P.ox*N); tx*s < P.ox*P.k + SIZE; tx++) if (ty >= 0 && ty < N)
-      tiles.push(new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res([im, tx, ty]); im.onerror = () => res(null); im.src = Track3D.SAT(z, ty, ((tx % N) + N) % N); }));
+      tiles.push(new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res([im, tx, ty]); im.onerror = () => res(null); im.src = OSM(z, ty, ((tx % N) + N) % N); }));
     Promise.all(tiles).then(r => { r = r.filter(Boolean); if (!r.length) return; // hors ligne : fond uni, le tracé reste
       for (const [im, tx, ty] of r) g.drawImage(im, tx*s - P.ox*P.k, ty*s - P.oy*P.k, s + 0.6, s + 0.6);
-      g.fillStyle = 'rgba(8,14,28,.42)'; g.fillRect(0, 0, SIZE, SIZE); drawTrack(g, P, tr); // assombri pour garder le tracé lumineux
-      b.sat = true; const at = cv.parentElement?.querySelector('.fattr'); if (at) at.hidden = false; });
+      g.fillStyle = 'rgba(12,18,32,.1)'; g.fillRect(0, 0, SIZE, SIZE); drawTrack(g, P, tr); // à peine assombri, pour détacher le tracé
+      b.map = true; const at = cv.parentElement?.querySelector('.fattr'); if (at) at.hidden = false; });
     return b;
   }
   const at = (P, dist) => { let lo = 0, hi = P.d.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (P.d[m] < dist) lo = m + 1; else hi = m; } const i = Math.max(1, lo), sg = P.d[i] - P.d[i-1], f = sg ? (dist - P.d[i-1])/sg : 0; return [P.px[i-1] + (P.px[i] - P.px[i-1])*f, P.py[i-1] + (P.py[i] - P.py[i-1])*f, i]; };
@@ -106,8 +107,8 @@ const Feed = (() => {
     g.clearRect(0, 0, SIZE, SIZE); g.lineCap = g.lineJoin = 'round';
     const from = Math.max(0, dist - P.total*0.06); let [fx, fy, j] = at(P, from); // traînée
     g.beginPath(); g.moveTo(fx, fy); for (; j < i; j++) g.lineTo(P.px[j], P.py[j]); g.lineTo(x, y); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 6; g.stroke();
-    g.beginPath(); g.arc(x, y, 13 + ph*20, 0, 7); g.strokeStyle = `rgba(255,255,255,${(0.85*(1 - ph)).toFixed(2)})`; g.lineWidth = 4; g.stroke();
-    g.beginPath(); g.arc(x, y, 12, 0, 7); g.fillStyle = '#fff'; g.fill(); g.beginPath(); g.arc(x, y, 7, 0, 7); g.fillStyle = '#ff8a4c'; g.fill();
+    g.beginPath(); g.arc(x, y, 13 + ph*20, 0, 7); g.strokeStyle = `rgba(232,84,20,${(0.9*(1 - ph)).toFixed(2)})`; g.lineWidth = 4; g.stroke();
+    g.beginPath(); g.arc(x, y, 12, 0, 7); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = 'rgba(5,10,22,.8)'; g.lineWidth = 3; g.stroke(); g.beginPath(); g.arc(x, y, 7, 0, 7); g.fillStyle = '#ff8a4c'; g.fill();
     el._pos = [x, y];
   }
   // seuls les carrés à l'écran sont animés ; les fonds ne se chargent qu'à l'approche
@@ -116,7 +117,7 @@ const Feed = (() => {
   function tick(ms){ for (const el of live) el.isConnected ? dot(el, ms) : live.delete(el); raf = live.size && !calm.matches ? requestAnimationFrame(tick) : 0; }
   function fill(el){
     if (el._P) return; const b = base(el.dataset.feedmap); el._P = b.P; el._t0 = performance.now();
-    el._top = document.createElement('canvas'); el._top.width = el._top.height = SIZE; el.prepend(b.cv, el._top); el.querySelector('.fattr').hidden = !b.sat; dot(el, el._t0);
+    el._top = document.createElement('canvas'); el._top.width = el._top.height = SIZE; el.prepend(b.cv, el._top); el.querySelector('.fattr').hidden = !b.map; dot(el, el._t0);
   }
   const near = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { near.unobserve(e.target); fill(e.target); } }, { rootMargin: '500px' });
   const seen = new IntersectionObserver(es => { for (const e of es) { if (e.isIntersecting) { fill(e.target); live.add(e.target); } else live.delete(e.target); } if (live.size && !raf) raf = requestAnimationFrame(tick); }, { threshold: 0.15 });
