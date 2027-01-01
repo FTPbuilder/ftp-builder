@@ -90,8 +90,6 @@ const Health = (() => {
     return 'other';
   }
   const IF_GUESS = { run:0.78, swim:0.72, strength:0.6, walk:0.45, mobility:0.4, bike:0.7, other:0.65 };
-  const ICON = { run:'🏃', swim:'🏊', strength:'🏋️', walk:'🚶', mobility:'🧘', bike:'🚴', other:'⏱️' };
-  const LABEL = { run:'Course', swim:'Natation', strength:'Renfo', walk:'Marche', mobility:'Mobilité', bike:'Vélo', other:'Autre' };
   function wTss(w){
     const min = w.duration_min || (w.end_at ? (Date.parse(w.end_at)-Date.parse(w.start_at))/60000 : 0);
     const sp = sportOf(w.type);
@@ -208,25 +206,6 @@ const Health = (() => {
     }
     return h;
   }
-  // autres sports : tout en bas de Progression, 3 dernières séances puis « + Découvrir »
-  let sportsOpen = false;
-  document.addEventListener('click', e => { if (e.target.closest('[data-sportsmore]')) { sportsOpen = !sportsOpen; render(); } });
-  function otherSportsHTML(){
-    if (!S.profile) return ''; const t = todayISO(); let h = '';
-    const exm = exerciseLoad().filter(x => x.date >= addDays(t,-13));
-    if (exm.length && !H.workouts.length) h += `<div class="card"><h2>Autres sports</h2><div style="display:flex;align-items:flex-end;gap:4px;height:70px">${exm.map(x=>`<div title="${fmtShort(x.date)} · ${x.minutes} min" style="flex:1;max-width:24px;height:${clamp(x.minutes/120*100,5,100)}%;border-radius:4px 4px 0 0;background:var(--z3)"></div>`).join('')}</div>
-      <p class="tiny muted" style="margin:6px 0 0">Minutes d'exercice Apple Santé hors vélo, 14 derniers jours : ${exm.reduce((a,x)=>a+x.minutes,0)} min. Comptées dans ta forme/fatigue (~0,9 TSS/min).</p></div>`;
-    const ex = extraWorkouts().slice(-30).reverse();
-    if (ex.length) {
-      const week = ex.filter(e => e.date >= addDays(t,-6));
-      const bySport = {}; for (const e of week) bySport[e.sport] = (bySport[e.sport]||0) + (e.w.duration_min||0);
-      h += `<div class="card"><h2>Autres sports</h2>${Object.keys(bySport).length?`<div class="row" style="margin-bottom:8px">${Object.entries(bySport).map(([s,m])=>`<span class="chip">${ICON[s]} ${LABEL[s]} ${fmtDur(m*60)} / 7 j</span>`).join('')}</div>`:''}
-        ${ex.slice(0, sportsOpen ? 30 : 3).map(e=>`<div class="hist"><span style="font-size:20px">${ICON[e.sport]}</span><div style="flex:1;min-width:0"><b>${esc(e.w.type||LABEL[e.sport])}</b><div class="tiny muted">${fmtDate(e.date)} · ${fmtDur((e.w.duration_min||0)*60)}${e.w.distance_km?` · ${(+e.w.distance_km).toFixed(1)} km`:''}${e.w.avg_hr?` · ${Math.round(e.w.avg_hr)} bpm`:''} · ${esc(e.w.source||'')}</div></div><span class="chip num">TSS ~${e.tss}</span></div>`).join('')}
-        ${ex.length > 3 ? `<button class="btn ghost more" data-sportsmore>${sportsOpen ? '− Réduire' : `+ Découvrir (${ex.length})`}</button>` : ''}
-        <p class="tiny muted" style="margin:8px 0 0">Ces séances comptent dans ta forme/fatigue (TSS estimé à la FC ou selon le sport).</p></div>`;
-    }
-    return h;
-  }
   function settingsHTML(){
     const sb = Cloud.sb;
     if (!sb || !Cloud.user) return '';
@@ -279,7 +258,7 @@ const Health = (() => {
     }
     return out;
   }
-  return { load, freshness, todayCard, progressCards, otherSportsHTML, settingsHTML, extraWorkouts, readiness, exerciseLoad, score, trend, promoteBikes, bikeIndoor, sportOf, get H(){ return H; }, persist };
+  return { load, freshness, todayCard, progressCards, settingsHTML, extraWorkouts, readiness, exerciseLoad, score, trend, promoteBikes, bikeIndoor, sportOf, get H(){ return H; }, persist };
 })();
 
 // ressenti a posteriori (activité importée ou correction) : pré-rempli, verdict affiché à l'enregistrement

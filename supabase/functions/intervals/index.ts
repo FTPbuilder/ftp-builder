@@ -27,6 +27,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 const kmh = (v: unknown) => (v != null && Number(v) > 0 ? +(Number(v) * 3.6).toFixed(1) : null);
 const elev = (a: Record<string, unknown>) => { const v = a.total_elevation_gain ?? a.icu_elevation_gain; return v != null && Number(v) >= 0 ? Math.round(Number(v)) : null; };
 const RIDES = /^(Ride|VirtualRide|GravelRide|MountainBikeRide|EBikeRide|TrackRide)$/;
+const GPS = /^(Run|TrailRun|Walk|Hike|OpenWaterSwim)$/;
 const LAPS: Record<string, string> = { Run: "run", TrailRun: "run", VirtualRun: "run", Swim: "swim", OpenWaterSwim: "swim" };
 // séance course/natation : intervalles Intervals.icu (d distance m, t temps en mouvement s, e temps écoulé s, hr, w travail/récup)
 // + flux compact temps/distance/FC (≤ 1500 points) : l'app y repère elle-même les arrêts (repos entre les séries)
@@ -89,8 +90,8 @@ async function syncUser(user: { id: string }, key: string, days: number) {
     const start = String(a.start_date ?? a.start_date_local ?? "");
     if (!start || (a.source === "STRAVA" && !a.moving_time)) { skipped++; continue; } // activités Strava : non exposées par l'API
     const watts = (a.icu_average_watts ?? a.average_watts) as number | undefined;
-    // sortie extérieure : tracé GPS pour la vue 3D (une seule fois par sortie)
-    if (RIDES.test(type) && type !== "VirtualRide" && a.trainer !== true) {
+    // sortie extérieure (vélo, course, marche, eau libre) : tracé GPS pour le Fil et la vue 3D (une seule fois par sortie)
+    if ((RIDES.test(type) || GPS.test(type)) && type !== "VirtualRide" && a.trainer !== true) {
       const ts = Math.floor(new Date(start.endsWith("Z") || /[+-]\d\d:\d\d$/.test(start) ? start : start + "Z").getTime() / 1000);
       if (!haveTrack.has(ts)) {
         try {

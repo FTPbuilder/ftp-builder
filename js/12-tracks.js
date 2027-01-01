@@ -86,10 +86,10 @@ const Track3D = (() => {
   }
   let satOn = true; try { satOn = localStorage.getItem('ftpb-sat') !== '0'; } catch {}
 
-  async function open(a){
+  async function open(a, known){ // known : tracé déjà chargé (Fil)
     if (!a) return;
     toast('Chargement du tracé…');
-    const tr = await Tracks.get(a);
+    const tr = known || await Tracks.get(a);
     if (!tr) { toast(a.startTs ? "Pas de tracé GPS pour cette sortie : il arrive avec la synchro Intervals.icu, un fichier .fit ou Strava." : 'Pas de tracé GPS pour cette sortie.'); return; }
     try { await loadLibs(); } catch (e) { toast('Vue 3D indisponible hors connexion'); return; }
     show(a, prepare(tr));
@@ -233,5 +233,5 @@ const Track3D = (() => {
   }
   fs.addEventListener('close', () => { if (V) { V.dispose(); V = null; } fs.classList.remove('fs3d'); });
   document.addEventListener('click', e => { const b = e.target.closest('[data-track3d]'); if (!b) return; open(S.activities.find(a => a.id === b.dataset.track3d)); });
-  return { open };
+  return { open, heat };
 })();
