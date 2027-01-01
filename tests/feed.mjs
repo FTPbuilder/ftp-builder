@@ -28,14 +28,16 @@ await pg.setViewportSize({ width: 390, height: 844 });
 await pg.tap('#tabs [data-tab="feed"]'); await pg.waitForTimeout(700);
 const P = await pg.$$eval('.fpost', x => x.map(y => y.innerText.replace(/\s+/g, ' '))); console.log(P.slice(0, 4));
 assert(P.length === 10 && /Course à pied/.test(P[0]) && /Chevreuse/.test(P[1]) && /Seuil <b>/.test(P[2]) && /Natation/.test(P[3]), 'plus récente d\'abord, doublon retiré, 10 publications');
-assert(/10 km/.test(P[0]) && /5'00 \/km/.test(P[0]) && /64 m/.test(P[0]), 'course : distance, allure, D+'); assert(/2600 m/.test(P[3]) && /241 W/.test(P[2]) && /Dur mais propre/.test(P[2]), 'natation et home trainer');
+assert(/10 kilomètres/.test(P[0]) && /5'00 au kilomètre/.test(P[0]) && /64 mètres de D\+/.test(P[0]), 'course : distance, allure, D+'); assert(/2 600 mètres/.test(P[3]) && /241 watts/.test(P[2]) && /Dur mais propre/.test(P[2]), 'natation et home trainer');
+assert((await pg.$$eval('.fbig', x => x.every(f => f.firstElementChild.offsetWidth <= f.clientWidth))) && await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'grands chiffres dans la largeur');
+assert((await pg.$$eval('.fpost', x => x.slice(0, 4).map(y => y.classList[1]))).join() === 'fb,fa,fd,fc', 'une couleur par sport');
 assert(await pg.locator('.fmap').count() === 2 && await pg.locator('.fspark').count() === 1, 'carré de trace sur les sorties GPS seulement, courbe sur le home trainer');
 const r = await pg.locator('.fmap').first().boundingBox(); assert(Math.abs(r.width - r.height) < 1 && r.width > 300, `grand carré (${Math.round(r.width)} px)`);
 const pos = () => pg.evaluate(() => document.querySelector('.fmap')._pos); const p0 = await pos(); await pg.waitForTimeout(500); const p1 = await pos();
 assert(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 5, 'le point avance sur le tracé'); assert(tiles > 3 && await pg.locator('.fmap .fattr').first().isVisible(), `secours OpenStreetMap et crédit (${tiles} tuiles)`);
 // style du fond : valide pour MapLibre, en clair et en sombre
 if (process.env.SCRATCH) { const { createRequire } = await import('module'); let V = null; try { V = createRequire(process.env.SCRATCH + '/node_modules/x.js')('@maplibre/maplibre-gl-style-spec'); } catch {}
-  if (V) for (const k of ['dark', 'light']) { const e = V.validateStyleMin(await pg.evaluate(k => MapSnap.style(k), k)); assert(!e.length, `style ${k} valide ${e.map(x => x.message).join(' ; ')}`); } }
+  if (V) { const e = V.validateStyleMin(await pg.evaluate(() => MapSnap.style())); assert(!e.length, `style de carte valide ${e.map(x => x.message).join(' ; ')}`); } }
 // hors de l'écran, le carré rend ses canvas ; il revient en remontant
 await pg.evaluate(() => scrollTo(0, 99999)); await pg.waitForTimeout(400); assert(await pg.evaluate(() => document.querySelector('.fmap').querySelectorAll('canvas').length) === 0, 'mémoire rendue hors écran');
 await pg.evaluate(() => scrollTo(0, 0)); await pg.waitForTimeout(600); assert(await pg.evaluate(() => document.querySelector('.fmap').querySelectorAll('canvas').length) === 2, 'carré redessiné au retour');

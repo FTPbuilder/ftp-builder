@@ -1,16 +1,12 @@
 "use strict";
-// FTP Builder · fond de carte du Fil : notre style sur les tuiles vectorielles OpenFreeMap (gratuites, sans clé), en clair et en sombre.
+// FTP Builder · fond de carte du Fil : notre style sur les tuiles vectorielles OpenFreeMap (gratuites, sans clé), sombre quel que soit le thème, comme les pages de « Ton année ».
 // Une seule carte MapLibre, hors écran, photographie chaque parcours : net sur les écrans des téléphones, et un seul contexte WebGL pour tout le Fil.
 const MapSnap = (() => {
   const CSS = 480, TILES = 'https://tiles.openfreemap.org'; // carte de 480 px, réduite à l'affichage : plus de rues qu'à l'échelle 1
   const CREDIT = 'OpenFreeMap © OpenMapTiles · données OpenStreetMap';
-  const PAL = {
-    dark: { bg:'#1a202d', town:'#1e2534', wood:'#173a30', park:'#1a4236', water:'#17415d', build:'#242c3d', path:'#4f6b62', cycle:'#3f9a72', minor:'#333c4f', mid:'#465168', main:'#5b6781', high:'#727e99', edge:'#151a25', rail:'#39425a', txt:'#eef1f7', sub:'#8d97ac', wtxt:'#74b3db', peak:'#d9c08c', halo:'#141925', line:'#ff6a2b', rim:'rgba(9,12,19,.9)' },
-    light: { bg:'#f4f2ed', town:'#eeebe4', wood:'#cde3c5', park:'#d8ebce', water:'#a8d2ea', build:'#e6e2d9', path:'#b9ab93', cycle:'#4aa97c', minor:'#ffffff', mid:'#ffffff', main:'#ffe3a6', high:'#ffcf85', edge:'#d8d3c8', rail:'#c9c5bd', txt:'#2c3342', sub:'#7b8190', wtxt:'#3c7ea8', peak:'#8a6a35', halo:'#ffffff', line:'#f04e14', rim:'rgba(255,255,255,.95)' },
-  };
-  const theme = () => { const t = document.documentElement.dataset.theme; return t === 'light' || t === 'dark' ? t : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; };
-  function style(k){
-    const c = PAL[k], src = { source:'omt' }, W = (...z) => ['interpolate', ['exponential', 1.5], ['zoom'], ...z], cls = (...v) => ['in', ['get', 'class'], ['literal', v]];
+  const C = { bg:'#1a202d', town:'#1e2534', wood:'#173a30', park:'#1a4236', water:'#17415d', build:'#242c3d', path:'#4f6b62', cycle:'#3f9a72', minor:'#333c4f', mid:'#465168', main:'#5b6781', high:'#727e99', edge:'#151a25', rail:'#39425a', txt:'#eef1f7', sub:'#8d97ac', wtxt:'#74b3db', peak:'#d9c08c', halo:'#141925' };
+  function style(){
+    const c = C, src = { source:'omt' }, W = (...z) => ['interpolate', ['exponential', 1.5], ['zoom'], ...z], cls = (...v) => ['in', ['get', 'class'], ['literal', v]];
     const name = ['coalesce', ['get', 'name:fr'], ['get', 'name:latin'], ['get', 'name']];
     const fill = (id, sl, filter, color, o = {}) => ({ id, type:'fill', ...src, 'source-layer':sl, ...(filter ? { filter } : {}), ...o, paint:{ 'fill-color':color, 'fill-antialias':true } });
     const line = (id, sl, filter, color, width, o = {}) => ({ id, type:'line', ...src, 'source-layer':sl, filter: sl === 'transportation' ? ['all', filter, ['!=', ['get', 'brunnel'], 'tunnel']] : filter, ...(o.minzoom ? { minzoom:o.minzoom } : {}), layout:{ 'line-cap':o.dash ? 'butt' : 'round', 'line-join':'round' }, paint:{ 'line-color':color, 'line-width':width, ...(o.dash ? { 'line-dasharray':o.dash } : {}) } });
@@ -36,24 +32,23 @@ const MapSnap = (() => {
       text('city', 'place', cls('city', 'town'), c.txt, W(7, 14, 13, 23), { font:'Noto Sans Bold', pad:10, layout:{ 'symbol-sort-key':['get', 'rank'] } }),
     ] };
   }
-  let map = null, mapTheme = null, queue = Promise.resolve(), idle = 0;
+  let map = null, queue = Promise.resolve(), idle = 0;
   function close(){ const m = map; map = null; if (m) { const el = m.getContainer(); m.remove(); el.remove(); } }
-  async function ensure(k){
+  async function ensure(){
     const ML = await Library.loadML();
-    if (map && mapTheme !== k) close();
     if (map) return;
     const el = document.createElement('div'); el.className = 'fsnap'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el);
-    try { map = new ML.Map({ container:el, style:style(k), center:[2.3, 48.8], zoom:10, interactive:false, attributionControl:false, fadeDuration:0, preserveDrawingBuffer:true, pixelRatio:2 }); }
+    try { map = new ML.Map({ container:el, style:style(), center:[2.3, 48.8], zoom:10, interactive:false, attributionControl:false, fadeDuration:0, preserveDrawingBuffer:true, pixelRatio:2 }); }
     catch (e) { el.remove(); throw e; }
-    mapTheme = k; map.on('error', e => console.warn('fond du Fil', e?.error?.message || e));
+    map.on('error', e => console.warn('fond du Fil', e?.error?.message || e));
   }
   // dessine le fond centré sur (lon, lat) ; span = pixels de la carte pour un tour du monde, à l'échelle du carré affiché. Renvoie false si le fond n'est pas disponible.
-  function shot({ lon, lat, span, size, k, want, draw }){
+  function shot({ lon, lat, span, size, want, draw }){
     return queue = queue.then(async () => {
       if (!want()) return null; // déjà sorti de l'écran
       clearTimeout(idle);
       try {
-        await ensure(k); const m = map;
+        await ensure(); const m = map;
         m.jumpTo({ center:[lon, lat], zoom:Math.log2(span*CSS/size/512) });
         const ok = await new Promise(res => { const t = setTimeout(() => res(false), 12000); m.once('idle', () => { clearTimeout(t); res(true); }); m.triggerRepaint(); });
         if (!ok || !m.queryRenderedFeatures().length) { close(); return false; } // rien de dessiné : tuiles injoignables (une police ou une tuile manquante n'empêche pas le reste)
@@ -62,5 +57,5 @@ const MapSnap = (() => {
       finally { idle = setTimeout(close, 20000); } // libère la mémoire graphique
     });
   }
-  return { shot, style, theme, PAL, CREDIT };
+  return { shot, style, BG: C.bg, CREDIT };
 })();

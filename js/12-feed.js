@@ -1,8 +1,10 @@
 "use strict";
 // FTP Builder · onglet « Fil » : toutes ses activités en publications (personnel, rien n'est partagé), avec la trace animée des sorties GPS
 const Feed = (() => {
-  const STEP = 10, SIZE = 960, U = SIZE/720, LAP = 14, PAUSE = 1.5; // px du carré (net sur les écrans ×3) ; U : épaisseurs ; secondes pour un parcours, puis pause à l'arrivée
-  const IC = { bike:'🚴', swim:'🏊', run:'🏃', strength:'🏋️', walk:'🚶', mobility:'🧘' };
+  const STEP = 10, SIZE = 960, U = SIZE/720, LAP = 9, PAUSE = 2.5; // px du carré (net sur les écrans ×3) ; U : épaisseurs ; secondes pour un parcours, puis pause à l'arrivée
+  // même DA que « Ton année » (js/23-wrapped.js) : une couleur franche par sport. Classe CSS, puis couleur du tracé sur la carte
+  const LOOK = { bike:['a', '#ff6a3a'], run:['b', '#d4ff3f'], swim:['c', '#c6b8ff'], ht:['d', '#d4ff3f'], mobility:['e', '#ff8be0'], strength:['f', '#ffb21f'], other:['g', '#f6f1e7'] };
+  const look = x => LOOK[x.sport === 'bike' ? (!x.gps ? 'ht' : x.a && isVelotaf(x.a) ? 'other' : 'bike') : x.sport] || LOOK.other;
   let n = STEP;
   const tracks = {}, asked = {}, bases = new Map(); // tracé par publication, dernière demande au cloud, fonds déjà dessinés
   const fr = (v, k = 1) => (+(+v).toFixed(k)).toString().replace('.', ',');
@@ -21,39 +23,39 @@ const Feed = (() => {
     const t = todayISO(), d = x.date === t ? "Aujourd'hui" : x.date === addDays(t, -1) ? 'Hier' : fmtDate(x.date) + (x.date.slice(0, 4) !== t.slice(0, 4) ? ' ' + x.date.slice(0, 4) : '');
     const h = x.ts ? new Date(x.ts*1000) : null; return h ? `${d} · ${h.getHours()}h${pad(h.getMinutes())}` : d;
   }
-  // quatre chiffres au plus, ceux qui parlent pour le sport
+  // un grand chiffre, celui qui raconte la séance, puis trois repères au plus : [valeur, libellé]
   function stats(x){
-    const { a, w, sport, sec } = x, km = +(a ? a.distanceKm : w.distance_km) || 0, hr = a ? a.avgHr : w.avg_hr, up = a ? a.elevM : w.elevation_m, k = [];
-    const indoor = sport === 'bike' && !x.gps;
-    if (km && !indoor) k.push(['Distance', sport === 'swim' ? `${Math.round(km*1000)} m` : `${fr(km)} km`]);
-    k.push(['Durée', fmtDur(sec)]);
-    if (km && sport === 'run') k.push(['Allure', `${fmtSPace('run', sec/60/km)} /km`]);
-    if (km && sport === 'swim') k.push(['Allure', `${fmtSPace('swim', sec/60/(km*10))} /100 m`]);
-    if (a && a.np && indoor) k.push(['NP', `${a.np} W`]);
-    if (a && indoor && a.tss) k.push(['TSS', a.tss]);
-    if (up && !indoor && sport !== 'swim') k.push(['D+', `${Math.round(up)} m`]);
-    if (sport === 'bike' && !indoor && a && speedOf(a)) k.push(['Vitesse', `${fr(speedOf(a))} km/h`]);
-    if (hr) k.push(['FC moy.', `${Math.round(hr)} bpm`]);
-    return k.slice(0, 4);
+    const { a, w, sport, sec } = x, km = +(a ? a.distanceKm : w.distance_km) || 0, hr = a ? a.avgHr : w.avg_hr, up = a ? a.elevM : w.elevation_m, k = [], indoor = sport === 'bike' && !x.gps;
+    const dur = sec >= 3600 ? [fmtDur(sec), 'de sport'] : [String(Math.round(sec/60)), 'minutes'], dist = km > 0 && !indoor;
+    const big = dist ? (sport === 'swim' ? [Math.round(km*1000).toLocaleString('fr-FR'), 'mètres'] : [fr(km), km < 2 ? 'kilomètre' : 'kilomètres']) : indoor && a?.np ? [String(a.np), 'watts normalisés'] : dur;
+    if (big !== dur) k.push(dur);
+    if (dist && sport === 'run') k.push([fmtSPace('run', sec/60/km), 'au kilomètre']);
+    if (dist && sport === 'swim') k.push([fmtSPace('swim', sec/60/(km*10)), 'aux 100 m']);
+    if (up && !indoor && sport !== 'swim') k.push([String(Math.round(up)), 'mètres de D+']);
+    if (sport === 'bike' && dist && a && speedOf(a)) k.push([fr(speedOf(a)), 'km/h de moyenne']);
+    if (indoor && a?.tss) k.push([String(a.tss), 'de TSS']);
+    if (hr) k.push([String(Math.round(hr)), 'bpm de moyenne']);
+    return { big, k: k.slice(0, 3) };
   }
   const square = x => `<button type="button" class="fmap" data-feedmap="${esc(x.key)}" aria-label="Voir le tracé en 3D : ${esc(title(x))}"><span class="fattr" hidden></span></button>`;
-  // home trainer : courbe de puissance (sinon de FC) à la place du tracé
+  // home trainer : courbe de puissance (sinon de FC) pleine largeur à la place du tracé, lissée pour rester lisible en petit
   function spark(x){
     const v = x.a && !x.gps && (x.a.pwSample || x.a.hrSample); if (!v || v.length < 20) return '';
-    const mx = Math.max(...v)*1.05 || 1, c = x.a.pwSample ? 'var(--accent)' : 'var(--bad)', p = v.map((y, i) => `${(i/(v.length-1)*680).toFixed(1)},${(120 - y/mx*120).toFixed(1)}`).join('L');
-    return `<svg class="fspark" viewBox="0 0 680 120" preserveAspectRatio="none" role="img" aria-label="${x.a.pwSample ? 'Courbe de puissance' : 'Courbe de fréquence cardiaque'}"><path d="M0,120L${p}L680,120Z" fill="${c}" opacity=".18"/><path d="M${p}" fill="none" stroke="${c}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+    const N = Math.min(90, v.length), m = Array.from({ length: N }, (_, i) => { const c = v.slice(Math.floor(i*v.length/N), Math.max(Math.floor((i + 1)*v.length/N), Math.floor(i*v.length/N) + 1)); return c.reduce((a, y) => a + y, 0)/c.length; });
+    const mx = Math.max(...m) || 1, lo = x.a.pwSample ? 0 : Math.min(...m)*.8, p = m.map((y, i) => `${(i/(N-1)*680).toFixed(1)},${(180 - (y - lo)/((mx - lo) || 1)*168).toFixed(1)}`).join('L');
+    return `<svg class="fspark" viewBox="0 0 680 180" preserveAspectRatio="none" role="img" aria-label="${x.a.pwSample ? 'Courbe de puissance' : 'Courbe de fréquence cardiaque'}"><defs><linearGradient id="fsg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#d4ff3f"/><stop offset="1" stop-color="#ff5a2b" stop-opacity=".25"/></linearGradient></defs><path d="M0,180L${p}L680,180Z" fill="url(#fsg)"/></svg>`;
   }
-  const post = x => { const fe = x.a?.feel || {}, km = x.a && isVelotaf(x.a) ? ' · vélotaf' : x.sport === 'bike' && !x.gps ? ' · home trainer' : '';
-    return `<article class="card fpost" data-feed="${esc(x.key)}" data-fday="${x.date}">
-      <button type="button" class="fhead"><span class="fic" aria-hidden="true">${IC[x.sport] || otherIcon(x.w?.type)}</span><span><b>${esc(title(x))}</b><small>${when(x)}${km}</small></span></button>
-      ${tracks[x.key] ? square(x) : spark(x)}
-      <div class="fstats">${stats(x).map(([l, v]) => `<div><small>${l}</small><b>${v}</b></div>`).join('')}</div>
-      ${fe.note ? `<p class="small muted" style="margin:10px 0 0">« ${esc(fe.note)} »</p>` : ''}</article>`; };
+  const post = x => { const fe = x.a?.feel || {}, sub = x.a && isVelotaf(x.a) ? ' · vélotaf' : x.sport === 'bike' && !x.gps ? ' · home trainer' : '', { big, k } = stats(x);
+    const facts = k.length ? `<div class="fstats">${k.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>` : '', note = fe.note ? `<p class="fnote">« ${esc(fe.note)} »</p>` : '', map = tracks[x.key];
+    return `<article class="fpost f${look(x)[0]}" data-feed="${esc(x.key)}" data-fday="${x.date}" data-line="${look(x)[1]}">
+      <button type="button" class="fhead"><b>${esc(title(x))}</b><small>${when(x)}${sub}</small></button>
+      <div class="fbig"><span>${big[0]}</span></div><p class="funit">${big[1]}</p>
+      ${map ? square(x) + facts + note : facts + note + spark(x)}</article>`; };
 
   function html(){
     const all = items(); if (!all.length) return '<div class="card"><h2>Fil</h2><p class="muted" style="margin:0">Aucune activité pour le moment. Tes séances apparaîtront ici dès la prochaine synchro.</p></div>';
     for (const x of all.slice(0, n)) if (x.gps && !tracks[x.key]) { const l = Tracks.local(x.ts); if (l) tracks[x.key] = l; }
-    return `<div class="feed">${all.slice(0, n).map(post).join('')}${all.length > n ? '<button type="button" class="btn" data-feedmore style="width:100%">Voir plus</button>' : ''}</div>`;
+    return `<div class="feed">${all.slice(0, n).map(post).join('')}${all.length > n ? '<button type="button" class="fmore" data-feedmore>Voir plus</button>' : ''}</div>`;
   }
 
   // ---- tracés : une seule requête pour les publications affichées (sans passer par le cache local, limité à 40 tracés)
@@ -66,7 +68,7 @@ const Feed = (() => {
       const { data, error } = await sb.from('activity_tracks').select('start_ts, track').gte('start_ts', Math.min(...ts) - 180).lte('start_ts', Math.max(...ts) + 180).order('start_ts', { ascending: false }).limit(60);
       if (error) throw error;
       for (const x of need) { const r = (data || []).find(r => Math.abs(r.start_ts - x.ts) <= 180); if (!r?.track?.lat?.length) continue; tracks[x.key] = r.track;
-        const el = document.querySelector(`[data-feed="${CSS.escape(x.key)}"]`); if (el && !el.querySelector('.fmap')) { el.querySelector('.fhead').insertAdjacentHTML('afterend', square(x)); watch(el.querySelector('.fmap')); } }
+        const el = document.querySelector(`[data-feed="${CSS.escape(x.key)}"]`); if (el && !el.querySelector('.fmap')) { el.querySelector('.funit').insertAdjacentHTML('afterend', square(x)); watch(el.querySelector('.fmap')); } }
     } catch (e) { console.warn('fil : tracés', e); }
   }
 
@@ -79,21 +81,19 @@ const Feed = (() => {
     const px = X.map(v => (v - ox)*k), py = Y.map(v => (v - oy)*k), d = [0]; for (let i = 1; i < px.length; i++) d.push(d[i-1] + Math.hypot(px[i] - px[i-1], py[i] - py[i-1]));
     return { px, py, d, total: d[d.length-1] || 1, k, ox, oy };
   }
-  function drawTrack(g, P, k){
-    const c = MapSnap.PAL[k]; g.lineJoin = g.lineCap = 'round'; g.beginPath(); P.px.forEach((x, i) => i ? g.lineTo(x, P.py[i]) : g.moveTo(x, P.py[i]));
-    g.strokeStyle = c.rim; g.lineWidth = 11*U; g.stroke(); g.strokeStyle = c.line; g.lineWidth = 6.5*U; g.stroke();
-  }
+  const line = (g, P, n) => { g.lineJoin = g.lineCap = 'round'; g.beginPath(); for (let i = 0; i < n; i++) i ? g.lineTo(P.px[i], P.py[i]) : g.moveTo(P.px[i], P.py[i]); };
+  // le parcours entier en clair ; la couleur du sport le remplit au passage du point
+  function drawTrack(g, P){ line(g, P, P.px.length); g.strokeStyle = 'rgba(9,12,19,.9)'; g.lineWidth = 12*U; g.stroke(); g.strokeStyle = '#8f97a8'; g.lineWidth = 5*U; g.stroke(); }
   const drop = b => { if (!b.cv.isConnected) b.cv.width = b.cv.height = 0; }; // rend la mémoire tout de suite (Safari tarde à le faire)
   function base(key){
-    const k = MapSnap.theme(), id = `${k} ${key}`;
-    if (bases.has(id)) { const b = bases.get(id); bases.delete(id); bases.set(id, b); return b; }
+        if (bases.has(key)) { const b = bases.get(key); bases.delete(key); bases.set(key, b); return b; }
     const P = project(tracks[key]), cv = document.createElement('canvas'); cv.width = cv.height = SIZE;
-    const g = cv.getContext('2d'), b = { cv, P, k, credit: '' }; g.fillStyle = MapSnap.PAL[k].bg; g.fillRect(0, 0, SIZE, SIZE); drawTrack(g, P, k);
-    bases.set(id, b); for (const [q, o] of bases) { if (bases.size <= 8) break; if (!o.cv.isConnected && o !== b) { bases.delete(q); drop(o); } } // mémoire des téléphones
-    const done = credit => { drawTrack(g, P, k); b.credit = credit; const el = cv.parentElement?.querySelector('.fattr'); if (el) { el.textContent = credit; el.hidden = false; } };
+    const g = cv.getContext('2d'), b = { cv, P, credit: '' }; g.fillStyle = MapSnap.BG; g.fillRect(0, 0, SIZE, SIZE); drawTrack(g, P);
+    bases.set(key, b); for (const [q, o] of bases) { if (bases.size <= 8) break; if (!o.cv.isConnected && o !== b) { bases.delete(q); drop(o); } } // mémoire des téléphones
+    const done = credit => { drawTrack(g, P); b.credit = credit; const el = cv.parentElement?.querySelector('.fattr'); if (el) { el.textContent = credit; el.hidden = false; } };
     const cy = P.oy + SIZE/2/P.k, lat = Math.atan(Math.sinh(Math.PI*(1 - 2*cy)))*180/Math.PI, lon = (P.ox + SIZE/2/P.k)*360 - 180;
-    MapSnap.shot({ lon, lat, span: P.k, size: SIZE, k, want: () => cv.isConnected, draw: c => g.drawImage(c, 0, 0, SIZE, SIZE) }).then(ok => {
-      if (ok) done(MapSnap.CREDIT); else if (ok === null) bases.delete(id); else osm(g, P).then(r => { if (r) done('© les contributeurs OpenStreetMap'); }); });
+    MapSnap.shot({ lon, lat, span: P.k, size: SIZE, want: () => cv.isConnected, draw: c => g.drawImage(c, 0, 0, SIZE, SIZE) }).then(ok => {
+      if (ok) done(MapSnap.CREDIT); else if (ok === null) bases.delete(key); else osm(g, P).then(r => { if (r) done('© les contributeurs OpenStreetMap'); }); });
     return b;
   }
   // secours si le fond vectoriel ne répond pas : plan OpenStreetMap classique ; hors ligne, le tracé reste sur fond uni
@@ -105,12 +105,10 @@ const Feed = (() => {
   }
   const at = (P, dist) => { let lo = 0, hi = P.d.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (P.d[m] < dist) lo = m + 1; else hi = m; } const i = Math.max(1, lo), sg = P.d[i] - P.d[i-1], f = sg ? (dist - P.d[i-1])/sg : 0; return [P.px[i-1] + (P.px[i] - P.px[i-1])*f, P.py[i-1] + (P.py[i] - P.py[i-1])*f, i]; };
   function dot(el, ms){
-    const g = el._top.getContext('2d'), P = el._P, t = ((ms - el._t0)/1000) % (LAP + PAUSE), dist = Math.min(1, t/LAP)*P.total, [x, y, i] = at(P, dist), ph = (ms/1200) % 1;
-    g.clearRect(0, 0, SIZE, SIZE); g.lineCap = g.lineJoin = 'round';
-    const from = Math.max(0, dist - P.total*0.06); let [fx, fy, j] = at(P, from); // traînée
-    g.beginPath(); g.moveTo(fx, fy); for (; j < i; j++) g.lineTo(P.px[j], P.py[j]); g.lineTo(x, y); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 4*U; g.stroke();
-    g.beginPath(); g.arc(x, y, (13 + ph*20)*U, 0, 7); g.globalAlpha = 0.9*(1 - ph); g.strokeStyle = MapSnap.PAL[el._k].line; g.lineWidth = 3.5*U; g.stroke(); g.globalAlpha = 1;
-    g.beginPath(); g.arc(x, y, 11*U, 0, 7); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = 'rgba(5,10,22,.8)'; g.lineWidth = 2.5*U; g.stroke(); g.beginPath(); g.arc(x, y, 6.5*U, 0, 7); g.fillStyle = MapSnap.PAL[el._k].line; g.fill();
+    const g = el._top.getContext('2d'), P = el._P, t = calm.matches ? LAP : ((ms - el._t0)/1000) % (LAP + PAUSE), u = Math.min(1, t/LAP), [x, y, i] = at(P, (u < .5 ? 2*u*u : 1 - 2*(1 - u)**2)*P.total), ph = (ms/1200) % 1;
+    g.clearRect(0, 0, SIZE, SIZE); line(g, P, i); g.lineTo(x, y); g.strokeStyle = el._c; g.lineWidth = 8*U; g.stroke();
+    if (!calm.matches) { g.beginPath(); g.arc(x, y, (13 + ph*24)*U, 0, 7); g.globalAlpha = 0.9*(1 - ph); g.lineWidth = 3.5*U; g.stroke(); g.globalAlpha = 1; }
+    g.beginPath(); g.arc(x, y, 13*U, 0, 7); g.fillStyle = '#0d0b10'; g.fill(); g.beginPath(); g.arc(x, y, 9.5*U, 0, 7); g.fillStyle = '#fff'; g.fill();
     el._pos = [x, y];
   }
   // seuls les carrés à l'écran sont animés ; les fonds ne se chargent qu'à l'approche
@@ -118,14 +116,24 @@ const Feed = (() => {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   function tick(ms){ for (const el of live) el.isConnected ? dot(el, ms) : live.delete(el); raf = live.size && !calm.matches ? requestAnimationFrame(tick) : 0; }
   function fill(el){
-    if (el._P) return; const b = base(el.dataset.feedmap), c = el.querySelector('.fattr'); el._P = b.P; el._k = b.k; el._t0 = performance.now();
+    if (el._P) return; const b = base(el.dataset.feedmap), c = el.querySelector('.fattr'); el._P = b.P; el._c = el.closest('[data-feed]').dataset.line; el._t0 = performance.now();
     el._top = document.createElement('canvas'); el._top.width = el._top.height = SIZE; el.prepend(b.cv, el._top); c.textContent = b.credit; c.hidden = !b.credit; dot(el, el._t0);
   }
   function empty(el){ if (!el._P) return; live.delete(el); el._top.width = el._top.height = 0; el.querySelectorAll('canvas').forEach(c => c.remove()); el._P = null; }
   const near = new IntersectionObserver(es => { for (const e of es) e.isIntersecting ? fill(e.target) : empty(e.target); }, { rootMargin: '600px' });
   const seen = new IntersectionObserver(es => { for (const e of es) { if (e.isIntersecting) { fill(e.target); live.add(e.target); } else live.delete(e.target); } if (live.size && !raf) raf = requestAnimationFrame(tick); }, { threshold: 0.15 });
   const watch = el => { near.observe(el); seen.observe(el); };
-  function mount(){ near.disconnect(); seen.disconnect(); live.clear(); document.querySelectorAll('.fmap').forEach(watch); fetchTracks(); }
+  // grand chiffre : toute la largeur de l'écran, sans dépasser sa hauteur
+  function fit(){ const L = [...document.querySelectorAll('.fbig')]; L.forEach(f => { f.firstElementChild.style.fontSize = '100px'; }); const w = L.map(f => [f.clientWidth, f.firstElementChild.offsetWidth || 1]);
+    L.forEach((f, i) => { f.firstElementChild.style.fontSize = Math.floor(Math.min(100*w[i][0]*.94/w[i][1], w[i][0]*.36)) + 'px'; }); }
+  addEventListener('resize', () => { if (TAB === 'feed') fit(); });
+  // arrivée à l'écran : le chiffre et les repères montent, une seule fois par publication
+  const met = new Set(), enter = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { enter.unobserve(e.target); met.add(e.target.dataset.feed); e.target.classList.remove('wait'); } }, { rootMargin: '0px 0px -12% 0px' });
+  function mount(){
+    near.disconnect(); seen.disconnect(); enter.disconnect(); live.clear(); fit(); document.fonts?.load('800 40px "Unbounded Wrapped"').then(fit).catch(() => {});
+    for (const p of document.querySelectorAll('.fpost')) { if (met.has(p.dataset.feed) || calm.matches) continue; if (p.getBoundingClientRect().top < innerHeight*.8) met.add(p.dataset.feed); else { p.classList.add('wait'); enter.observe(p); } }
+    document.querySelectorAll('.fmap').forEach(watch); fetchTracks();
+  }
 
   document.addEventListener('click', e => {
     if (e.target.closest('[data-feedmore]')) { n += STEP; render(); return; }
