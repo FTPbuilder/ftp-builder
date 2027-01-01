@@ -2,7 +2,7 @@
 // FTP Builder · course / natation : superposer deux séances (allure, FC, zones FC), zoom au doigt, plein écran
 const RunCmp = (() => {
   const COL = ['var(--text)', 'var(--muted)']; // séance ouverte / comparée (trait plein / pointillé sur la courbe)
-  const ZONES = [[0.5, 0.6, 'Z1', 'var(--z1)'], [0.6, 0.7, 'Z2', 'var(--z2)'], [0.7, 0.8, 'Z3', 'var(--z3)'], [0.8, 0.9, 'Z4', 'var(--z4)'], [0.9, 1.01, 'Z5', 'var(--z5)']];
+  const { ZONES } = HrZones;
   const st = { ref: null, other: null, x: 'd', data: [null, null], on: new Set(['pace', 'hr']), zoom: null };
   const fs = document.getElementById('fsDlg');
   const cache = {};
@@ -25,8 +25,7 @@ const RunCmp = (() => {
   const ds = () => st.data.filter(Boolean);
   const xMaxAll = () => Math.max(...ds().map(s => xOf(s, s.t.length - 1))) || 1;
   const dom = () => st.zoom || [0, xMaxAll()];
-  // FC max : profil, sinon la plus haute vue sur les deux séances (zones approximatives)
-  const hrMax = () => { const p = +S.profile?.hrMax; if (p) return { v: p, est: false }; const m = Math.max(0, ...ds().flatMap(s => s.hr || []).filter(Boolean)); return m ? { v: m, est: true } : null; };
+  const hrMax = () => HrZones.max(ds().flatMap(s => s.hr || []));
   const near = (s, xv) => { let lo = 0, hi = s.t.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (xOf(s, m) < xv) lo = m + 1; else hi = m; } return lo; };
 
   // un seul graphique, deux échelles : allure à gauche, FC à droite ; séance ouverte en trait plein, comparée en pointillé
@@ -69,7 +68,7 @@ const RunCmp = (() => {
   // temps passé par zone FC, pour les deux séances
   function zonesTable(){
     const m = hrMax(); if (!m || !st.on.has('zones') || !ds().some(s => s.hr)) return '';
-    const tz = s => { const out = ZONES.map(() => 0); if (!s?.hr) return null; for (let k = 1; k < s.t.length; k++) { const h = s.hr[k]; if (!h) continue; const f = h/m.v, i = ZONES.findIndex(([a, b]) => f >= a && f < b); if (i >= 0) out[i] += s.t[k] - s.t[k-1]; } return out; };
+    const tz = s => s?.hr ? HrZones.times(s.t, s.hr, m.v) : null;
     const [za, zb] = st.data.map(tz), mx = Math.max(1, ...(za || []), ...(zb || []));
     const bar = (v, j, c) => v == null ? '' : `<div style="height:7px;border-radius:4px;background:${j ? `repeating-linear-gradient(90deg,${c} 0 6px,transparent 6px 9px)` : c};width:${Math.max(2, v/mx*100)}%"></div>`;
     return `<h3 style="margin:12px 0 4px;font-size:14px">Temps par zone FC</h3>
