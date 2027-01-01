@@ -12,7 +12,8 @@ function render(){
   tabs.classList.remove('hidden');
   tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB));
   const head = `<header class="top"><div class="brand"><h1><span class="ftp">FTP</span><b>·</b>Builder</h1><small>v${APP_VERSION}</small></div>${headChipHTML()}</header>`;
-  app.innerHTML = head + ({ today: todayHTML, cal: calHTML, prog: progHTML, profile: profileHTML })[TAB]();
+  app.innerHTML = head + ({ today: todayHTML, cal: calHTML, feed: Feed.html, prog: progHTML, profile: profileHTML })[TAB]();
+  if (TAB === 'feed') Feed.mount();
   if (TAB === 'profile') bindQuestionnaire(false);
   if (TAB === 'profile' && PROFILE_PANE === 'garage') Garage.mount();
   moveTabPill();
@@ -47,7 +48,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('.tile[data-pane],.home [data-pane]'); if (b) { TODAY_PANE = b.dataset.pane; render(); window.scrollTo(0, 0); return; }
   if (e.target.closest('[data-paneback]')) { TODAY_PANE = null; render(); window.scrollTo(0, 0); }
 });
-$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (!b) return; if (b.dataset.tab === 'today') TODAY_PANE = null; if (b.dataset.tab === 'profile') PROFILE_PANE = null; TAB = b.dataset.tab; render(); window.scrollTo(0,0); });
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (!b) return; if (b.dataset.tab === 'today') TODAY_PANE = null; if (b.dataset.tab === 'profile') PROFILE_PANE = null; if (b.dataset.tab === 'feed') Feed.reset(); TAB = b.dataset.tab; render(); window.scrollTo(0,0); });
 
 /* ----- Aujourd'hui ----- */
 // séances de la semaine en cours (vélo + nat / course) : faites / prévues, et tout ce qui reste à venir
@@ -1729,8 +1730,6 @@ function progHTML(){
   let h = '';
   if (!bikeOn()) { // coureur ou nageur (spec 003) : ni courbe FTP, ni niveaux, ni records de puissance
     h += Duel.html() + ProgInd.html();
-    h += `<div class="card"><h2>Historique</h2>${acts.length ? acts.slice().reverse().map(actRow).join('') : '<p class="muted">Aucune séance enregistrée.</p>'}</div>`;
-    h += Health.otherSportsHTML();
     return h;
   }
   // courbe FTP
@@ -1766,8 +1765,6 @@ function progHTML(){
     h += `<div class="card"><h2>Ressentis</h2><div style="display:flex;align-items:flex-end;gap:4px;height:90px">${felt.slice(-30).map(a=>`<div title="${fmtShort(a.date)} · RPE ${a.feel.rpe}" style="flex:1;max-width:22px;height:${a.feel.rpe*10}%;border-radius:4px 4px 0 0;background:${a.feel.rpe>=9?'var(--bad)':a.feel.rpe>=7?'var(--warn)':'var(--ok)'}"></div>`).join('')}</div>
       <div class="tiny muted" style="margin-top:6px">RPE moyen sur les 5 dernières : <b class="num">${(felt.slice(-5).reduce((a,x)=>a+x.feel.rpe,0)/Math.min(5,felt.length)).toFixed(1)}</b></div></div>`;
   }
-  h += `<div class="card"><h2>Historique</h2>${acts.length ? acts.slice().reverse().map(actRow).join('') : '<p class="muted">Aucune séance enregistrée.</p>'}</div>`;
-  h += Health.otherSportsHTML();
   return h;
 }
 function projection(){

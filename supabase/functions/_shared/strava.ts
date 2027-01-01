@@ -66,6 +66,27 @@ async function keepStrength(db: SupabaseClient, token: string, user_id: string, 
   } catch (e) { console.error("strength_sessions", e); } // la séance elle-même est importée quand même
 }
 
+// tracé GPS d'une course ou d'une nage en eau libre -> activity_tracks (Fil, vue 3D) ; même format compact (≤ 800 points) que les sorties vélo, une seule fois par séance
+const GPS = new Set(["Run", "TrailRun", "OpenWaterSwim"]);
+async function keepTrack(db: SupabaseClient, token: string, user_id: string, a: Record<string, unknown>, type: string, budget: { laps: number }) {
+  if (!GPS.has(type) || a.trainer === true || !(a.start_latlng as unknown[] | null)?.length || budget.laps <= 0) return;
+  try {
+    const ts = Math.floor(new Date(String(a.start_date)).getTime() / 1000);
+    const { data: have } = await db.from("activity_tracks").select("start_ts").eq("user_id", user_id).gte("start_ts", ts - 180).lte("start_ts", ts + 180).limit(1);
+    if (have?.length) return;
+    budget.laps--;
+    const sr = await fetch(`https://www.strava.com/api/v3/activities/${a.id}/streams?keys=time,latlng,altitude,distance,velocity_smooth,heartrate&key_by_type=true`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!sr.ok) return;
+    const st = await sr.json(), ll = (st.latlng?.data ?? []) as number[][], g = (k: string) => (st[k]?.data ?? []) as number[];
+    const idx = ll.map((_, i) => i).filter((i) => ll[i]?.length === 2 && (ll[i][0] || ll[i][1])); if (idx.length < 10) return;
+    const k = Math.max(1, Math.ceil(idx.length / 800)), pick = idx.filter((_, j) => j % k === 0); if (pick[pick.length - 1] !== idx[idx.length - 1]) pick.push(idx[idx.length - 1]);
+    const col = (v: number[], n: number, f = 1) => (v.length ? pick.map((i) => (v[i] == null ? null : +(v[i] * f).toFixed(n))) : null);
+    const track = { v: 1, lat: pick.map((i) => +ll[i][0].toFixed(5)), lon: pick.map((i) => +ll[i][1].toFixed(5)), alt: col(g("altitude"), 1), d: col(g("distance"), 3, 0.001), t: col(g("time"), 0), spd: col(g("velocity_smooth"), 1, 3.6), hr: col(g("heartrate"), 0) };
+    const { error } = await db.from("activity_tracks").upsert({ user_id, start_ts: ts, source: "strava", track, updated_at: new Date().toISOString() });
+    if (error) console.error("activity_tracks", error);
+  } catch (e) { console.error("activity_tracks", e); } // la séance elle-même est importée quand même
+}
+
 // séance course / trail / natation / renfo / HIIT (résumé Strava suffisant) -> health_workouts ; intervalles course/natation -> workout_laps
 export async function ingestOther(db: SupabaseClient, token: string, user_id: string, a: Record<string, unknown>, budget = { laps: 99 }) {
   const type = sportOf(a);
@@ -82,6 +103,7 @@ export async function ingestOther(db: SupabaseClient, token: string, user_id: st
   const { data: near } = await db.from("health_workouts").select("*").eq("user_id", user_id)
     .gte("start_at", new Date(s.getTime() - 300000).toISOString()).lte("start_at", new Date(s.getTime() + 300000).toISOString());
   await keepStrength(db, token, user_id, a, type, budget);
+  await keepTrack(db, token, user_id, a, type, budget);
   let added = false;
   if (near && near.length) {
     const o = near[0] as Record<string, unknown>, patch: Record<string, unknown> = {};
