@@ -6,7 +6,7 @@ const Feed = (() => {
   const LOOK = { bike:['a', '#ff6a3a'], run:['b', '#d4ff3f'], swim:['c', '#c6b8ff'], ht:['d', '#d4ff3f'], mobility:['e', '#ff8be0'], strength:['f', '#ffb21f'], other:['g', '#f6f1e7'] };
   const look = x => LOOK[x.sport === 'bike' ? (!x.gps ? 'ht' : x.a && isVelotaf(x.a) ? 'other' : 'bike') : x.sport] || LOOK.other;
   let n = STEP;
-  const tracks = {}, asked = {}, bases = new Map(); // tracé par publication, dernière demande au cloud, fonds déjà dessinés
+  const tracks = {}, bases = new Map(); // tracé par publication, fonds déjà dessinés
   const fr = (v, k = 1) => (+(+v).toFixed(k)).toString().replace('.', ',');
 
   // toutes les activités, la plus récente d'abord ; même sport et horaires qui se chevauchent = doublon, la plus longue reste
@@ -46,7 +46,7 @@ const Feed = (() => {
     return `<svg class="fspark" viewBox="0 0 680 180" preserveAspectRatio="none" role="img" aria-label="${x.a.pwSample ? 'Courbe de puissance' : 'Courbe de fréquence cardiaque'}"><defs><linearGradient id="fsg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#d4ff3f"/><stop offset="1" stop-color="#ff5a2b" stop-opacity=".25"/></linearGradient></defs><path d="M0,180L${p}L680,180Z" fill="url(#fsg)"/></svg>`;
   }
   const post = x => { const fe = x.a?.feel || {}, sub = x.a && isVelotaf(x.a) ? ' · vélotaf' : x.sport === 'bike' && !x.gps ? ' · home trainer' : '', { big, k } = stats(x);
-    const facts = k.length ? `<div class="fstats">${k.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>` : '', note = fe.note ? `<p class="fnote">« ${esc(fe.note)} »</p>` : '', map = tracks[x.key];
+    const facts = k.length ? `<div class="fstats">${k.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>` : '', note = fe.note ? `<p class="fnote">« ${esc(fe.note)} »</p>` : '', map = x.gps && (tracks[x.key] || stampOf(x.ts));
     return `<article class="fpost f${look(x)[0]}" data-feed="${esc(x.key)}" data-fday="${x.date}" data-line="${look(x)[1]}">
       <button type="button" class="fhead"><b>${esc(title(x))}</b><small>${when(x)}${sub}</small></button>
       <div class="fbig"><span>${big[0]}</span></div><p class="funit">${big[1]}</p>
@@ -58,18 +58,29 @@ const Feed = (() => {
     return `<div class="feed">${all.slice(0, n).map(post).join('')}${all.length > n ? '<button type="button" class="fmore" data-feedmore>Voir plus</button>' : ''}</div>`;
   }
 
-  // ---- tracés : une seule requête pour les publications affichées (sans passer par le cache local, limité à 40 tracés)
-  async function fetchTracks(){
-    const sb = Cloud.sb, u = Cloud.user, now = Date.now(); if (!sb || !u) return;
-    const need = items().slice(0, n).filter(x => x.gps && x.ts && !tracks[x.key] && now - (asked[x.key] || 0) > 60000); if (!need.length) return;
-    need.forEach(x => { asked[x.key] = now; });
-    const ts = need.map(x => x.ts);
+  // ---- tracés : d'abord la liste des départs qui en ont un (légère, gardée sur l'appareil : le carré est là tout de suite), puis chaque tracé à l'approche
+  const IDX = 'ftpb-track-idx'; let idx = null, idxAt = 0, idxBusy = false;
+  const stamps = () => { const u = Cloud.user?.id; if (!u) return []; if (idx?.u !== u) { try { idx = JSON.parse(localStorage.getItem(IDX)); } catch (e) {} if (idx?.u !== u) { idx = { u, ts: [] }; idxAt = 0; } } return idx.ts; };
+  const stampOf = ts => ts && stamps().find(t => Math.abs(t - ts) <= 180);
+  async function fetchIndex(k = 0){
+    const sb = Cloud.sb, u = Cloud.user?.id; if (!sb || !u || idxBusy || (stamps(), Date.now() - idxAt < 15000)) return; idxBusy = true; let ok = false;
     try {
-      const { data, error } = await sb.from('activity_tracks').select('start_ts, track').gte('start_ts', Math.min(...ts) - 180).lte('start_ts', Math.max(...ts) + 180).order('start_ts', { ascending: false }).limit(60);
-      if (error) throw error;
-      for (const x of need) { const r = (data || []).find(r => Math.abs(r.start_ts - x.ts) <= 180); if (!r?.track?.lat?.length) continue; tracks[x.key] = r.track;
-        const el = document.querySelector(`[data-feed="${CSS.escape(x.key)}"]`); if (el && !el.querySelector('.fmap')) { el.querySelector('.funit').insertAdjacentHTML('afterend', square(x)); watch(el.querySelector('.fmap')); } }
-    } catch (e) { console.warn('fil : tracés', e); }
+      const { data, error } = await sb.from('activity_tracks').select('start_ts').eq('user_id', u).order('start_ts', { ascending: false }).limit(1000); if (error) throw error; ok = true;
+      idx = { u, ts: data.map(x => +x.start_ts) }; idxAt = Date.now(); try { localStorage.setItem(IDX, JSON.stringify(idx)); } catch (e) {}
+      if (TAB === 'feed') for (const x of items().slice(0, n)) if (x.gps && stampOf(x.ts)) { const el = document.querySelector(`[data-feed="${CSS.escape(x.key)}"]`); if (el && !el.querySelector('.fmap')) { el.querySelector('.funit').insertAdjacentHTML('afterend', square(x)); watch(el.querySelector('.fmap')); } }
+    } catch (e) { console.warn('fil : liste des tracés', e); } finally { idxBusy = false; }
+    if (!ok && k < 4 && TAB === 'feed') setTimeout(() => fetchIndex(k + 1), 3000*2**k);
+  }
+  const loading = {};
+  function loadTrack(key){ // null si vraiment introuvable ; la demande est relancée à la prochaine approche
+    if (tracks[key]) return Promise.resolve(tracks[key]);
+    return loading[key] ||= (async () => {
+      const t = stampOf(items().find(x => x.key === key)?.ts);
+      for (let k = 0; t && k < 4; k++) { if (k) await new Promise(r => setTimeout(r, 2000*2**k));
+        try { const { data, error } = await Cloud.sb.from('activity_tracks').select('track').eq('user_id', Cloud.user.id).eq('start_ts', t).limit(1); if (error) throw error; if (data[0]?.track?.lat?.length) tracks[key] = data[0].track; break; }
+        catch (e) { console.warn('fil : tracé', e); } }
+      return tracks[key] || null;
+    })().finally(() => { delete loading[key]; });
   }
 
   // ---- carré : fond de carte + tracé (dessinés une fois), point mobile par-dessus
@@ -86,17 +97,21 @@ const Feed = (() => {
   function drawTrack(g, P){ line(g, P, P.px.length); g.strokeStyle = 'rgba(9,12,19,.9)'; g.lineWidth = 12*U; g.stroke(); g.strokeStyle = '#8f97a8'; g.lineWidth = 5*U; g.stroke(); }
   const drop = b => { if (!b.cv.isConnected) b.cv.width = b.cv.height = 0; }; // rend la mémoire tout de suite (Safari tarde à le faire)
   function base(key){
-        if (bases.has(key)) { const b = bases.get(key); bases.delete(key); bases.set(key, b); return b; }
+    if (bases.has(key)) { const b = bases.get(key); bases.delete(key); bases.set(key, b); return b; }
     const P = project(tracks[key]), cv = document.createElement('canvas'); cv.width = cv.height = SIZE;
     const g = cv.getContext('2d'), b = { cv, P, credit: '' }; g.fillStyle = MapSnap.BG; g.fillRect(0, 0, SIZE, SIZE); drawTrack(g, P);
     bases.set(key, b); for (const [q, o] of bases) { if (bases.size <= 8) break; if (!o.cv.isConnected && o !== b) { bases.delete(q); drop(o); } } // mémoire des téléphones
     const done = credit => { drawTrack(g, P); b.credit = credit; const el = cv.parentElement?.querySelector('.fattr'); if (el) { el.textContent = credit; el.hidden = false; } };
     const cy = P.oy + SIZE/2/P.k, lat = Math.atan(Math.sinh(Math.PI*(1 - 2*cy)))*180/Math.PI, lon = (P.ox + SIZE/2/P.k)*360 - 180;
-    MapSnap.shot({ lon, lat, span: P.k, size: SIZE, want: () => cv.isConnected, draw: c => g.drawImage(c, 0, 0, SIZE, SIZE) }).then(ok => {
-      if (ok) done(MapSnap.CREDIT); else if (ok === null) bases.delete(key); else osm(g, P).then(r => { if (r) done('© les contributeurs OpenStreetMap'); }); });
-    return b;
+    // réseau faible, app passée en arrière-plan… : on garde le tracé sur fond uni et on réessaie, sans mélanger deux styles de carte
+    const go = k => MapSnap.shot({ lon, lat, span: P.k, size: SIZE, want: () => cv.isConnected, draw: c => g.drawImage(c, 0, 0, SIZE, SIZE) }).then(r => {
+      if (r === 'ok' || r === 'part') done(MapSnap.CREDIT); if (r === 'ok') return;
+      if (r === 'nogl') return osm(g, P).then(t => { if (t) done('© les contributeurs OpenStreetMap'); });
+      if (r === 'gone' || k >= 5) { bases.delete(key); return; } // redessiné à la prochaine approche
+      setTimeout(() => go(k + 1), 2500*2**k); });
+    go(0); return b;
   }
-  // secours si le fond vectoriel ne répond pas : plan OpenStreetMap classique ; hors ligne, le tracé reste sur fond uni
+  // appareil sans WebGL : plan OpenStreetMap classique
   function osm(g, P){
     const z = Math.max(2, Math.min(17, Math.round(Math.log2(P.k/400/U)))), N = 2**z, s = P.k/N, tiles = [];
     for (let ty = Math.floor(P.oy*N); ty*s < P.oy*P.k + SIZE; ty++) for (let tx = Math.floor(P.ox*N); tx*s < P.ox*P.k + SIZE; tx++) if (ty >= 0 && ty < N)
@@ -114,13 +129,15 @@ const Feed = (() => {
   // seuls les carrés à l'écran sont animés ; les fonds ne se chargent qu'à l'approche
   const live = new Set(); let raf = 0;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  function tick(ms){ for (const el of live) el.isConnected ? dot(el, ms) : live.delete(el); raf = live.size && !calm.matches ? requestAnimationFrame(tick) : 0; }
-  function fill(el){
-    if (el._P) return; const b = base(el.dataset.feedmap), c = el.querySelector('.fattr'); el._P = b.P; el._c = el.closest('[data-feed]').dataset.line; el._t0 = performance.now();
+  function tick(ms){ for (const el of live) el.isConnected ? el._P && dot(el, ms) : live.delete(el); raf = live.size && !calm.matches ? requestAnimationFrame(tick) : 0; }
+  async function fill(el){
+    if (el._P || el._w) return; const key = el.dataset.feedmap;
+    if (!tracks[key]) { el._w = true; el.classList.add('load'); const t = await loadTrack(key); el._w = false; el.classList.remove('load'); if (!t || !el.isConnected || el._far) return; }
+    const b = base(key), c = el.querySelector('.fattr'); el._P = b.P; el._c = el.closest('[data-feed]').dataset.line; el._t0 = performance.now();
     el._top = document.createElement('canvas'); el._top.width = el._top.height = SIZE; el.prepend(b.cv, el._top); c.textContent = b.credit; c.hidden = !b.credit; dot(el, el._t0);
   }
-  function empty(el){ if (!el._P) return; live.delete(el); el._top.width = el._top.height = 0; el.querySelectorAll('canvas').forEach(c => c.remove()); el._P = null; }
-  const near = new IntersectionObserver(es => { for (const e of es) e.isIntersecting ? fill(e.target) : empty(e.target); }, { rootMargin: '600px' });
+  function empty(el){ el._far = true; if (!el._P) return; live.delete(el); el._top.width = el._top.height = 0; el.querySelectorAll('canvas').forEach(c => c.remove()); el._P = null; }
+  const near = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { e.target._far = false; fill(e.target); } else empty(e.target); }, { rootMargin: '600px' });
   const seen = new IntersectionObserver(es => { for (const e of es) { if (e.isIntersecting) { fill(e.target); live.add(e.target); } else live.delete(e.target); } if (live.size && !raf) raf = requestAnimationFrame(tick); }, { threshold: 0.15 });
   const watch = el => { near.observe(el); seen.observe(el); };
   // grand chiffre : toute la largeur de l'écran, sans dépasser sa hauteur
@@ -132,7 +149,7 @@ const Feed = (() => {
   function mount(){
     near.disconnect(); seen.disconnect(); enter.disconnect(); live.clear(); fit(); document.fonts?.load('800 40px "Unbounded Wrapped"').then(fit).catch(() => {});
     for (const p of document.querySelectorAll('.fpost')) { if (met.has(p.dataset.feed) || calm.matches) continue; if (p.getBoundingClientRect().top < innerHeight*.8) met.add(p.dataset.feed); else { p.classList.add('wait'); enter.observe(p); } }
-    document.querySelectorAll('.fmap').forEach(watch); fetchTracks();
+    document.querySelectorAll('.fmap').forEach(watch); fetchIndex();
   }
 
   document.addEventListener('click', e => {

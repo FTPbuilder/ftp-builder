@@ -32,28 +32,31 @@ const MapSnap = (() => {
       text('city', 'place', cls('city', 'town'), c.txt, W(7, 14, 13, 23), { font:'Noto Sans Bold', pad:10, layout:{ 'symbol-sort-key':['get', 'rank'] } }),
     ] };
   }
-  let map = null, queue = Promise.resolve(), idle = 0;
+  let map = null, queue = Promise.resolve(), idle = 0, noGL = false;
+  const shown = () => document.hidden ? new Promise(r => document.addEventListener('visibilitychange', r, { once: true })).then(shown) : null; // rien ne se dessine en arrière-plan
   function close(){ const m = map; map = null; if (m) { const el = m.getContainer(); m.remove(); el.remove(); } }
   async function ensure(){
     const ML = await Library.loadML();
     if (map) return;
     const el = document.createElement('div'); el.className = 'fsnap'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el);
     try { map = new ML.Map({ container:el, style:style(), center:[2.3, 48.8], zoom:10, interactive:false, attributionControl:false, fadeDuration:0, preserveDrawingBuffer:true, pixelRatio:2 }); }
-    catch (e) { el.remove(); throw e; }
+    catch (e) { el.remove(); noGL = true; throw e; }
+    map.on('webglcontextlost', close); // iOS coupe parfois le contexte en arrière-plan
     map.on('error', e => console.warn('fond du Fil', e?.error?.message || e));
   }
-  // dessine le fond centré sur (lon, lat) ; span = pixels de la carte pour un tour du monde, à l'échelle du carré affiché. Renvoie false si le fond n'est pas disponible.
+  // dessine le fond centré sur (lon, lat) ; span = pixels de la carte pour un tour du monde, à l'échelle du carré affiché.
+  // 'ok' ; 'part' : dessiné avec ce qui est arrivé ; 'ko' : rien reçu ; 'gone' : sorti de l'écran ; 'nogl' : appareil sans WebGL
   function shot({ lon, lat, span, size, want, draw }){
     return queue = queue.then(async () => {
-      if (!want()) return null; // déjà sorti de l'écran
+      await shown(); if (!want()) return 'gone'; if (noGL) return 'nogl';
       clearTimeout(idle);
       try {
         await ensure(); const m = map;
         m.jumpTo({ center:[lon, lat], zoom:Math.log2(span*CSS/size/512) });
-        const ok = await new Promise(res => { const t = setTimeout(() => res(false), 12000); m.once('idle', () => { clearTimeout(t); res(true); }); m.triggerRepaint(); });
-        if (!ok || !m.queryRenderedFeatures().length) { close(); return false; } // rien de dessiné : tuiles injoignables (une police ou une tuile manquante n'empêche pas le reste)
-        draw(m.getCanvas()); return true;
-      } catch (e) { console.warn('fond du Fil', e); close(); return false; }
+        const ok = await new Promise(res => { const t = setTimeout(() => res(false), 15000); m.once('idle', () => { clearTimeout(t); res(true); }); m.triggerRepaint(); });
+        const has = map === m && m.queryRenderedFeatures().length > 0; if (has) draw(m.getCanvas());
+        if (ok && has) return 'ok'; if (map === m) close(); return has ? 'part' : 'ko';
+      } catch (e) { console.warn('fond du Fil', e); close(); return noGL ? 'nogl' : 'ko'; }
       finally { idle = setTimeout(close, 20000); } // libère la mémoire graphique
     });
   }
