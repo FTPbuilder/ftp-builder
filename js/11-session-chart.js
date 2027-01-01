@@ -21,6 +21,7 @@ const ActChart = (() => {
       <div class="achips">${chips(avail)}<button type="button" class="afull" data-acfull="${a.id}" aria-label="Agrandir le graphique">⤢ Agrandir</button></div>
       <div class="awrap"><div class="achart">${svg(a)}</div><div class="atip" hidden></div></div>
       ${others.length && a.pwSample ? `<div class="row" style="margin-top:8px;gap:6px"><label class="small muted" for="acCmp">Superposer avec</label><select id="acCmp" style="flex:1;min-width:150px;min-height:36px;padding:4px 8px"><option value="">—</option>${others.map(o => `<option value="${o.id}" ${st.cmp===o.id?'selected':''}>${fmtShort(o.date)} · ${esc(o.planId ? WORKOUTS[S.plan.find(s=>s.id===o.planId)?.workoutId]?.name || o.name : o.name)}${o.np?` · ${o.np} W`:''}</option>`).join('')}</select></div>` : ''}
+      ${HrZones.ofActivity(a)}
       ${a.best ? `<h3 style="margin-top:16px">Courbe de puissance</h3>${curve(a)}` : ''}
     </div>`;
   }

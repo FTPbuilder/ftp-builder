@@ -673,7 +673,7 @@ function rcStreamSVG({ t, vals, lo, hi, invert, fmt, items, bands = [], color, h
   g += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img">${g}</svg>`;
 }
-function rcVizHTML(sp, laps, res){
+function rcVizHTML(sp, laps, res, zones = false){ // zones : FC colorée avec le temps par zone (fiche séance)
   const S = Recomp.stream(laps); if (!S || S.t.length < 10) return '';
   const per = rcPer(sp), t = S.t, d = S.d, n = t.length, vmin = sp === 'run' ? 0.8 : 0.25;
   // allure lissée sur ±15 s ; arrêts = trous dans la courbe
@@ -695,7 +695,7 @@ function rcVizHTML(sp, laps, res){
   const judged = work.filter(it => it.tgt), inside = judged.filter(it => Math.abs(Math.round(it.sec/it.md*per - it.tgt)) <= RC_TOL);
   const verdict = judged.length ? `<div class="note ${inside.length === judged.length ? 'ok' : inside.length ? '' : 'warn'}" style="margin:8px 0 0">${inside.length === judged.length ? '✅' : '⚠️'} ${inside.length}/${judged.length} bloc${judged.length > 1 ? 's' : ''} dans la cible (±${RC_TOL} s${unit})${judged.length - inside.length ? ' · ' + judged.filter(it => !inside.includes(it)).map(it => { const dv = Math.round(it.sec/it.md*per - it.tgt); return `${it.rep || 'bloc'} ${dv > 0 ? '+' : '−'}${Math.abs(dv)} s`; }).join(', ') : ''}</div>` : '';
   const hrv = S.hr ? S.hr.filter(Boolean) : [];
-  const hrC = hrv.length > 10 ? (() => { const sv = [...hrv].sort((x, y) => x - y), l = sv[Math.floor(sv.length*0.02)] - 5, h = sv[sv.length-1] + 3;
+  const hrC = zones ? HrZones.html(t, S.hr, { marks: work }) : hrv.length > 10 ? (() => { const sv = [...hrv].sort((x, y) => x - y), l = sv[Math.floor(sv.length*0.02)] - 5, h = sv[sv.length-1] + 3;
     return `<h3 style="margin:12px 0 0;font-size:14px">Fréquence cardiaque <span class="tiny muted">bpm · max ${sv[sv.length-1]}</span></h3>${rcStreamSVG({ t, vals: S.hr.map(v => v || null), lo: l, hi: h, fmt: v => Math.round(v), items, color: 'var(--z6)', h: 130 })}`; })() : '';
   return `${bar}${verdict}
     <h3 style="margin:12px 0 0;font-size:14px">Allure <span class="tiny muted">${unit} · plus haut = plus rapide${bands.some(b => b.avg != null) ? ' · tirets : ta moyenne du bloc' : ''}${tg.length ? ` · vert : cible ±${RC_TOL} s` : ''}</span></h3>
@@ -847,7 +847,7 @@ async function rcVizFill(x){
   const laps = await lapsFor(x), box = document.querySelector(`#rcViz[data-ref="${CSS.escape(x.ref)}"]`); if (!box || !laps?.s) return;
   const saved = S.recomp?.[x.ref], items = saved?.text ? Recomp.parse(saved.text, x.sport) : [];
   const res = items.length ? Recomp.align(items, laps, x.sport) : null;
-  box.innerHTML = `<h3 style="margin:14px 0 0;font-size:14px">${res ? '🧩 Déroulé de la séance' : 'Déroulé de la séance'}</h3>${res ? '' : '<p class="tiny muted" style="margin:0">Recompose la séance pour voir tes blocs et ta cible sur les courbes.</p>'}` + rcVizHTML(x.sport, laps, res);
+  box.innerHTML = `<h3 style="margin:14px 0 0;font-size:14px">${res ? '🧩 Déroulé de la séance' : 'Déroulé de la séance'}</h3>${res ? '' : '<p class="tiny muted" style="margin:0">Recompose la séance pour voir tes blocs et ta cible sur les courbes.</p>'}` + rcVizHTML(x.sport, laps, res, true);
 }
 document.addEventListener('click', e => { const r = e.target.closest('[data-ssess]'); if (r) sportSessionDlg(r.dataset.ssess); });
 document.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const r = e.target.closest?.('[data-ssess]'); if (r) { e.preventDefault(); sportSessionDlg(r.dataset.ssess); } });
