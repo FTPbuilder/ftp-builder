@@ -4,11 +4,18 @@
 //  { action:"check", ctx }                               -> { verdict:"ok"|"deconseille", raison, alternative } : pertinence de la séance du jour modifiée (spec 005)
 //     ctx : séance prévue / choisie, plan à ±3 j, prochain test ou course, forme datée, charge, dernières séances, alternatives (ids de l'app).
 //     Anonyme : ni prénom, ni âge, ni GPS. L'alternative rendue est forcément une des alternatives envoyées.
-// Accès : comptes admin (public.is_admin()) ; tout le monde si le secret AI_OPEN vaut "1"
+//  Coach du plan (spec 006, consignes et contrôles dans coach.ts). Réservé aux adultes qui ont donné leur accord ({ consent:true }) :
+//  { action:"debrief", ctx } -> { bilan, suite, option }              : retour après une séance clé, option prise dans la liste envoyée
+//  { action:"say", ctx }     -> { compris, contraintes, question, urgence } : message libre traduit en contraintes, l'app calcule les changements
+//  { action:"week", ctx }    -> { resume, priorite, choix:[{id,raison}] }   : bilan de la semaine, compte admin seulement
+// Accès : recomp et check aux comptes admin (public.is_admin()), à tous si le secret AI_OPEN vaut "1" ;
+//   debrief et say aux comptes admin, à tous si AI_COACH_OPEN vaut "1" ; week toujours aux comptes admin.
 //   (n'ouvrir qu'avec une clé Gemini en facturation activée : l'offre gratuite ne peut pas servir des utilisateurs dans l'EEE).
-// Modèle : secret GEMINI_MODEL (par défaut gemini-flash-lite-latest). Aucune donnée personnelle envoyée : chiffres de tours + titre de séance.
+// Quotas par compte et par jour : fonction SQL public.ai_take. Modèles : secrets GEMINI_MODEL (défaut gemini-flash-lite-latest) et GEMINI_MODEL_WEEK (défaut gemini-3.8-flash).
+// Jamais envoyés : nom, e-mail, âge, GPS.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { adult, clean, LIMITS, PROMPTS, SCHEMAS } from "./coach.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
@@ -36,6 +43,18 @@ Principes :
 - Données : si donnees.forme_du_jour est faux, tu ne connais PAS la forme du jour ; ne l'invente pas, juge sur le plan et la charge, et dis-le en quelques mots. Ne cite que des chiffres présents dans le contexte.
 Réponds en JSON : {"verdict": "ok" ou "deconseille", "raison": "une ou deux phrases en français, tutoiement, concrètes", "alternative": "id d'une alternative de la liste si deconseille, sinon chaîne vide"}.`;
 
+// un appel Gemini en JSON : { out } ou { error }
+async function gemini(key: string, model: string, system: string, text: string, schema: unknown, cfg: { temperature: number; maxOutputTokens: number }, ms = 30000): Promise<{ out?: Record<string, unknown>; error?: string; status?: number }> {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, signal: AbortSignal.timeout(ms),
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text }] }],
+      generationConfig: { ...cfg, responseMimeType: "application/json", responseSchema: schema } }),
+  });
+  const txt = await r.text();
+  if (!r.ok) { console.error("gemini", model, r.status, txt.slice(0, 300)); return { status: r.status, error: r.status === 429 ? "Quota IA atteint, réessaie plus tard" : "Le coach est indisponible pour le moment" }; }
+  try { const j = JSON.parse(txt); return { out: JSON.parse(j.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "{}") }; } catch { return { error: "Réponse du coach illisible, réessaie" }; }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -44,9 +63,31 @@ Deno.serve(async (req) => {
     if (!user) return json({ error: "Non connecté" }, 401);
     const body = await req.json().catch(() => ({}));
     const key = Deno.env.get("GEMINI_API_KEY");
-    let allowed = Deno.env.get("AI_OPEN") === "1";
-    if (!allowed) { const { data } = await userClient.rpc("is_admin"); allowed = data === true; }
-    if (body.action === "status") return json({ ok: allowed && !!key });
+    const { data: adm } = await userClient.rpc("is_admin"); const admin = adm === true;
+    const allowed = admin || Deno.env.get("AI_OPEN") === "1", coach = admin || Deno.env.get("AI_COACH_OPEN") === "1";
+    // l'API Gemini est réservée aux adultes : âge lu dans le profil enregistré du compte, jamais transmis à l'IA
+    const isAdult = async () => { const { data } = await userClient.from("user_state").select("b:data->profile->>birthDate, a:data->profile->>age").eq("user_id", user.id).maybeSingle(); const d = data as { b?: string; a?: string } | null; return !!d && adult(d.b, d.a); };
+    if (body.action === "status") { const c = coach && !!key && await isAdult(); return json({ ok: allowed && !!key, coach: c, week: c && admin }); }
+
+    if (body.action === "debrief" || body.action === "say" || body.action === "week") {
+      const act = body.action as string;
+      if (!coach || (act === "week" && !admin)) return json({ error: "Coach réservé pour le moment" }, 403);
+      if (!key) return json({ error: "Clé Gemini absente (secret GEMINI_API_KEY)" }, 500);
+      if (body.consent !== true) return json({ error: "Active d'abord le coach IA dans les réglages" }, 403);
+      if (!(await isAdult())) return json({ error: "Le coach IA est réservé aux 18 ans et plus" }, 403);
+      const ctx = body.ctx && typeof body.ctx === "object" && !Array.isArray(body.ctx) ? body.ctx : null, txt0 = ctx ? JSON.stringify(ctx) : "";
+      if (!ctx || txt0.length > LIMITS[act]) return json({ error: "Contexte manquant ou trop long" }, 400);
+      const { data: left, error: qe } = await userClient.rpc("ai_take", { p_kind: act });
+      if (qe) { console.error("ai_take", qe.message); return json({ error: "Le coach est indisponible pour le moment" }, 503); }
+      if (left !== true) return json({ error: "Limite du jour atteinte : le coach revient demain" }, 429);
+      const base = Deno.env.get("GEMINI_MODEL") || "gemini-flash-lite-latest", model = act === "week" ? Deno.env.get("GEMINI_MODEL_WEEK") || "gemini-3.8-flash" : base;
+      const cfg = { temperature: act === "say" ? 0 : 0.3, maxOutputTokens: act === "week" ? 6000 : 1500 }; // marge : les tokens de réflexion comptent dans la sortie
+      let r = await gemini(key, model, PROMPTS[act], txt0, SCHEMAS[act], cfg, act === "week" ? 60000 : 30000);
+      if (r.error && model !== base && [400, 404].includes(r.status ?? 0)) r = await gemini(key, base, PROMPTS[act], txt0, SCHEMAS[act], cfg); // modèle retiré : on garde le service
+      if (r.error) return json({ error: r.error }, 502);
+      const res = clean(act, r.out, ctx);
+      return res ? json(res) : json({ error: "Réponse du coach illisible, réessaie" }, 502);
+    }
     if (!allowed) return json({ error: "IA réservée pour le moment" }, 403);
     if (!key) return json({ error: "Clé Gemini absente (secret GEMINI_API_KEY)" }, 500);
 

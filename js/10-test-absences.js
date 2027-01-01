@@ -13,7 +13,7 @@ function switchTestProtocol(proto){
 function absencesHTML(){
   const list = (S.profile.absences || []).filter(a => a.to >= addDays(todayISO(), -14));
   if (!list.length) return '';
-  return `<div style="margin-top:12px">${list.map(a => `<div class="hist"><span>✈︎</span><div style="flex:1"><b>${fmtShort(a.from)} → ${fmtShort(a.to)}</b><div class="tiny muted">${a.moves.length} séance${a.moves.length>1?'s':''} reprogrammée${a.moves.length>1?'s':''}${a.label?` · ${esc(a.label)}`:''}</div></div><button class="btn sm ghost" data-undoabs="${a.id}">Annuler</button></div>`).join('')}</div>`;
+  return `<div style="margin-top:12px">${list.map(a => `<div class="hist"><span>✈︎</span><div style="flex:1"><b>${fmtShort(a.from)} → ${fmtShort(a.to)}</b><div class="tiny muted">${a.n ?? a.moves.length} séance${(a.n ?? a.moves.length)>1?'s':''} reprogrammée${(a.n ?? a.moves.length)>1?'s':''}${a.label?` · ${esc(a.label)}`:''}</div></div><button class="btn sm ghost" data-undoabs="${a.id}">Annuler</button></div>`).join('')}</div>`;
 }
 const dayFree = (date, exceptIds, absFrom, absTo) => !(date >= absFrom && date <= absTo) && !S.plan.some(x => x.date === date && x.status !== 'skipped' && !exceptIds.has(x.id) && mandatory(x));
 function hardOk(s, date, moved){
@@ -112,6 +112,7 @@ function applyAbsence(from, to, choices){
 }
 function undoAbsence(id){
   const p = S.profile; const a = (p.absences||[]).find(x => x.id === id); if (!a) return;
+  if (a.coach && CoachPlan.undo(a.coach)) { render(); return toast('Absence annulée, séances remises à leur place'); } // absence dite au coach (spec 006)
   for (const m of a.moves) { const s = S.plan.find(x => x.id === m.id); if (s && s.status !== 'done') { s.date = m.date; s.status = m.status; s.week = m.week; } }
   if (a.runAdapt) RunAdapt.undo(a.runAdapt);
   p.absences = p.absences.filter(x => x.id !== id);
