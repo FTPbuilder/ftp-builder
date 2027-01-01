@@ -36,7 +36,7 @@ const MapSnap = (() => {
       text('city', 'place', cls('city', 'town'), c.txt, W(7, 14, 13, 23), { font:'Noto Sans Bold', pad:10, layout:{ 'symbol-sort-key':['get', 'rank'] } }),
     ] };
   }
-  let map = null, mapTheme = null, queue = Promise.resolve(), bad = false, idle = 0;
+  let map = null, mapTheme = null, queue = Promise.resolve(), idle = 0;
   function close(){ const m = map; map = null; if (m) { const el = m.getContainer(); m.remove(); el.remove(); } }
   async function ensure(k){
     const ML = await Library.loadML();
@@ -45,18 +45,18 @@ const MapSnap = (() => {
     const el = document.createElement('div'); el.className = 'fsnap'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el);
     try { map = new ML.Map({ container:el, style:style(k), center:[2.3, 48.8], zoom:10, interactive:false, attributionControl:false, fadeDuration:0, preserveDrawingBuffer:true, pixelRatio:2 }); }
     catch (e) { el.remove(); throw e; }
-    mapTheme = k; map.on('error', e => { bad = true; console.warn('fond du Fil', e?.error?.message || e); });
+    mapTheme = k; map.on('error', e => console.warn('fond du Fil', e?.error?.message || e));
   }
   // dessine le fond centré sur (lon, lat) ; span = pixels de la carte pour un tour du monde, à l'échelle du carré affiché. Renvoie false si le fond n'est pas disponible.
   function shot({ lon, lat, span, size, k, want, draw }){
     return queue = queue.then(async () => {
       if (!want()) return null; // déjà sorti de l'écran
-      clearTimeout(idle); bad = false;
+      clearTimeout(idle);
       try {
         await ensure(k); const m = map;
         m.jumpTo({ center:[lon, lat], zoom:Math.log2(span*CSS/size/512) });
         const ok = await new Promise(res => { const t = setTimeout(() => res(false), 12000); m.once('idle', () => { clearTimeout(t); res(true); }); m.triggerRepaint(); });
-        if (!ok || bad) { close(); return false; }
+        if (!ok || !m.queryRenderedFeatures().length) { close(); return false; } // rien de dessiné : tuiles injoignables (une police ou une tuile manquante n'empêche pas le reste)
         draw(m.getCanvas()); return true;
       } catch (e) { console.warn('fond du Fil', e); close(); return false; }
       finally { idle = setTimeout(close, 20000); } // libère la mémoire graphique
