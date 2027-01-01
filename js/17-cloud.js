@@ -31,7 +31,7 @@ const Cloud = (() => {
     runAdaptNow(); // recalage hebdomadaire du plan course, une fois les séances de la semaine arrivées
     render(); window.splashReady?.(); // données là : l'écran d'ouverture peut s'effacer
     // comptes Strava connectés avant l'import multisport : rattrapage unique de la course, natation, renfo et HIIT (90 jours)
-    if (strava.connected && !S.stravaAllSports) { S.stravaAllSports = 1; save(); syncStrava(90); } // en fond, après l'écran d'ouverture
+    if (strava.connected && S.stravaAllSports !== 2) { S.stravaAllSports = 2; save(); syncStrava(90); } // en fond, après l'écran d'ouverture
     Social.load().then(async () => { await Ride.load(); if (TAB === 'today' && TODAY_PANE === 'defis') render(); });
     Tour.maybe(); // visite guidée : une fois, juste après l'authentification
     News.maybe(); // nouveautés du dernier lot, puis récap de l'année en janvier
@@ -68,14 +68,14 @@ const Cloud = (() => {
   async function autoIcu(force=false){
     if (icuBusy || !icu.connected) return;
     const last = S.icuLastAuto || 0;
-    if (!force && S.icuBackfill === 2 && Date.now() - last < 15*60000) return;
+    if (!force && S.icuBackfill === 3 && Date.now() - last < 15*60000) return;
     icuBusy = true; S.icuLastAuto = Date.now();
     try {
       // une fois (puis à chaque synchro manuelle) : 4 mois d'historique pour récupérer les anciennes sorties avec leurs flux et tracés
-      const deep = force || S.icuBackfill !== 2;
+      const deep = force || S.icuBackfill !== 3; // 3 : tracés GPS des courses et marches
       const r = await icuCall({ action:'sync', days: deep ? 120 : 14 });
       const n = await importExt();
-      if (deep && S.icuBackfill !== 2) { S.icuBackfill = 2; save(); }
+      if (deep && S.icuBackfill !== 3) { S.icuBackfill = 3; save(); }
       await Health.load(sb);
       const pushed = await pushPlan(false);
       if (force) toast(`Intervals : ${n} séance${n>1?'s':''} vélo importée${n>1?'s':''}, ${r.others} autre${r.others>1?'s':''} activité${r.others>1?'s':''}${pushed ? `, ${pushed} séance${pushed>1?'s':''} envoyée${pushed>1?'s':''} au calendrier` : ''}`);
@@ -267,7 +267,7 @@ const Cloud = (() => {
     if (error || data?.error) return toast('Strava : ' + (data?.error || error.message));
     toast(`Strava connecté${data.athlete?.firstname ? ' : ' + data.athlete.firstname : ''} 🚴${data.webhook && !data.webhook.subscribed ? ' (synchro auto à finaliser)' : ''}`);
     if (data.webhook && !data.webhook.subscribed) console.warn('webhook Strava', data.webhook);
-    S.stravaAllSports = 1; save(); // l'import inclut déjà tous les sports
+    S.stravaAllSports = 2; save(); // l'import inclut déjà tous les sports
     await syncStrava(90);
   }
   async function syncStrava(days=14){

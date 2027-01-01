@@ -7,7 +7,10 @@ const pg = await ctx.newPage(); const errs = []; pg.on('pageerror', e => errs.pu
 let tiles = 0; await pg.route('**/tile.openstreetmap.org/**', r => { tiles++; r.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#f2efe9"/><path d="M0 90L256 150M120 0V256" stroke="#f7c67a" stroke-width="6"/></svg>' }); });
 // FONT = fichier woff2 de Barlow Condensed 800 italique : mesure les libellés avec la vraie police (Google Fonts absent hors ligne)
 if (process.env.FONT) { const f = (await import('fs')).readFileSync(process.env.FONT).toString('base64'); await pg.route('**/fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: `@font-face{font-family:"Barlow Condensed";font-style:italic;font-weight:800;src:url(data:font/woff2;base64,${f})}` })); }
-await pg.route('**/maplibre-gl*', r => r.abort()); // pas de fond vectoriel dans le test : on vérifie le secours OpenStreetMap
+// fausse bibliothèque de carte : la première photo n'a rien reçu (réseau faible), les suivantes oui
+await pg.route('**/maplibre-gl.css', r => r.fulfill({ contentType: 'text/css', body: '' }));
+await pg.route('**/maplibre-gl.js', r => r.fulfill({ contentType: 'text/javascript', body: `window.SHOTS = 0; window.maplibregl = { Map: class { constructor(o){ if (window.NOGL) throw new Error('WebGL'); this.c = o.container; this.k = document.createElement('canvas'); this.k.width = this.k.height = 960; }
+  on(){} jumpTo(){} triggerRepaint(){} once(e, f){ setTimeout(f, 20); } queryRenderedFeatures(){ return SHOTS++ ? [1] : []; } getCanvas(){ return this.k; } getContainer(){ return this.c; } remove(){} } };` }));
 await pg.addInitScript(() => {
   const ts = s => Math.floor(Date.parse(s)/1000), days = Object.fromEntries([0,1,2,3,4,5,6].map(d => [d, { avail:true, max:75 }])), A = (id, d, o) => ({ id, date:d.slice(0, 10), startTs:ts(d), source:'intervals', ...o });
   localStorage.setItem('ftpb_state_v1', JSON.stringify({ version:1, updatedAt:Date.now(), profile:{ name:'A', sex:'M', age:28, weightKg:83, heightCm:180, ftp:260, hrMax:190, goalFtp:300, goalDate:'2027-03-05', endDate:'2027-03-15', minSessions:35, startDate:'2026-10-21', days, keyPerWeek:2, optionalPerWeek:0, testProtocol:'ramp', intensityAdj:1, ctl0:40 }, plan:[],
@@ -34,7 +37,8 @@ assert((await pg.$$eval('.fpost', x => x.slice(0, 4).map(y => y.classList[1]))).
 assert(await pg.locator('.fmap').count() === 2 && await pg.locator('.fspark').count() === 1, 'carré de trace sur les sorties GPS seulement, courbe sur le home trainer');
 const r = await pg.locator('.fmap').first().boundingBox(); assert(Math.abs(r.width - r.height) < 1 && r.width > 300, `grand carré (${Math.round(r.width)} px)`);
 const pos = () => pg.evaluate(() => document.querySelector('.fmap')._pos); const p0 = await pos(); await pg.waitForTimeout(500); const p1 = await pos();
-assert(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 5, 'le point avance sur le tracé'); assert(tiles > 3 && await pg.locator('.fmap .fattr').first().isVisible(), `secours OpenStreetMap et crédit (${tiles} tuiles)`);
+assert(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 5, 'le point avance sur le tracé'); await pg.waitForFunction(() => /OpenFreeMap/.test(document.querySelector('.fmap .fattr').textContent), null, { timeout: 15000 });
+assert(tiles === 0, 'réseau faible : on réessaie le même fond, pas d\'ancien plan');
 // style du fond : valide pour MapLibre, en clair et en sombre
 if (process.env.SCRATCH) { const { createRequire } = await import('module'); let V = null; try { V = createRequire(process.env.SCRATCH + '/node_modules/x.js')('@maplibre/maplibre-gl-style-spec'); } catch {}
   if (V) { const e = V.validateStyleMin(await pg.evaluate(() => MapSnap.style())); assert(!e.length, `style de carte valide ${e.map(x => x.message).join(' ; ')}`); } }
@@ -47,4 +51,11 @@ const op = await pg.evaluate(() => { const o = Feed.items().find(x => x.key === 
 await pg.evaluate(() => document.querySelector('[data-feedmore]').click()); assert(await pg.locator('.fpost').count() === 16 && await pg.locator('[data-feedmore]').count() === 0, '« Voir plus » affiche le reste');
 await pg.tap('#tabs [data-tab="prog"]'); await pg.waitForTimeout(200); const t = (await pg.$$eval('#app h2', x => x.map(y => y.textContent))).join(' | ');
 assert(!/Historique/i.test(t) && !/Autres sports/i.test(t) && /Records de puissance/i.test(t), 'Progression : historique et autres sports retirés, le reste est là');
+// compte connecté : le carré apparaît dès qu'un tracé existe, et se remplit même si la première demande échoue
+const c = await pg.evaluate(async () => { let fail = 1; const T = Tracks.local(Math.floor(Date.parse('2026-12-30T10:00:00+01:00')/1000)), ts = Feed.items().filter(x => x.key.startsWith('a:o')).map(x => x.ts);
+  const q = sel => { const o = { select: s => (sel = s, o), eq: () => o, order: () => o, limit: async () => sel === 'start_ts' ? { data: ts.map(start_ts => ({ start_ts })) } : fail-- > 0 ? { error: new Error('réseau') } : { data: [{ track: T }] } }; return o; };
+  Object.defineProperty(Cloud, 'user', { get: () => ({ id: 'u1' }) }); Object.defineProperty(Cloud, 'sb', { get: () => ({ from: () => q() }) });
+  TAB = 'feed'; Feed.reset(); render(); await new Promise(r => setTimeout(r, 300)); const k = '[data-feed="a:o11"] .fmap', sq = !!document.querySelector(k); document.querySelector(k)?.scrollIntoView(); await new Promise(r => setTimeout(r, 300));
+  const wait = document.querySelector(k)?.classList.contains('load'); await new Promise(r => setTimeout(r, 4800)); return { sq, wait, cv: document.querySelector(k)?.querySelectorAll('canvas').length }; });
+assert(c.sq && c.wait && c.cv === 2, 'tracé du cloud : carré immédiat, nouvel essai après un échec ' + JSON.stringify(c));
 assert(!errs.length, 'aucune erreur JS ' + errs.join()); await b.close();
