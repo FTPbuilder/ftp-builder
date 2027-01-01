@@ -159,7 +159,7 @@ function showLogResult(){
     computeLoad(a);
     S.activities.push(a); save();
     const cal = acc && acc.checked ? Levels.calibrate('test') : null; // nouvelle FTP : on recale les séances à venir sur les niveaux
-    closeDlg(); render();
+    closeDlg(); render(); Coach.afterFeel('b', Coach.itemOfAct(a));
     toast(acc && acc.checked ? `Nouvelle FTP : ${S.profile.ftp} W 🎯${cal?.changes.length ? ` · ${cal.changes.length} séance${cal.changes.length > 1 ? 's' : ''} recalée${cal.changes.length > 1 ? 's' : ''}` : ''}` : 'Séance enregistrée 💪', { label: 'Partager', fn: () => Share.open(a.id) });
   };
 }
@@ -227,7 +227,7 @@ function activityDlg(id){
     <div class="grid4" style="margin:8px 0">${actKpis(a).map(([l,v])=>`<div class="kpi"><div class="v num" style="font-size:22px">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
     ${a.best?`<div class="small muted">Records : ${[['5 s',a.best.s5],['1 min',a.best.m1],['5 min',a.best.m5],['20 min',a.best.m20]].filter(x=>x[1]).map(([l,v])=>`<b class="num" style="color:var(--text)">${v} W</b> ${l}`).join(' · ')}</div>`:''}
     ${ActChart.html(a)}
-    ${pl ? testBoxHTML(a, pl) : ''}${pl ? evalHTML(a, pl) : ''}
+    ${pl ? testBoxHTML(a, pl) : ''}${pl ? evalHTML(a, pl) + Coach.slotHTML('b', pl) : ''}
     <p class="small">${fe.rpe?`RPE <b>${fe.rpe}</b>`:'Pas de ressenti'}${fe.legs?` · jambes ${fe.legs}/5`:''}${fe.breath?` · souffle ${fe.breath}/5`:''}${fe.motivation?` · motivation ${fe.motivation}/5`:''}${fe.sleep?` · ${fe.sleep} h de sommeil`:''}</p>
     ${fe.note?`<p class="small muted">« ${esc(fe.note)} »</p>`:''}
     <div class="row" style="margin-top:12px"><button class="btn sm" id="editAct">Modifier</button><button class="btn sm" data-feelact="${a.id}">${fe.rpe ? 'Modifier mon ressenti' : 'Ajouter mon ressenti'}</button><button class="btn sm danger" id="delAct">Supprimer l'activité</button></div>`);

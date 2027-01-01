@@ -33,6 +33,7 @@ const Cloud = (() => {
     // comptes Strava connectés avant l'import multisport : rattrapage unique de la course, natation, renfo et HIIT (90 jours)
     if (strava.connected && S.stravaAllSports !== 2) { S.stravaAllSports = 2; save(); syncStrava(90); } // en fond, après l'écran d'ouverture
     Social.load().then(async () => { await Ride.load(); if (TAB === 'today' && TODAY_PANE === 'defis') render(); });
+    Coach.boot(); // coach IA : disponible pour ce compte ?
     Tour.maybe(); // visite guidée : une fois, juste après l'authentification
     News.maybe(); // nouveautés du dernier lot, puis récap de l'année en janvier
     Survey.maybe(); // questionnaire d'avis : une fois, si la visite guidée n'est pas en cours

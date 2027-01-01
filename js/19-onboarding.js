@@ -166,8 +166,8 @@ const Tour = (() => {
 // 3) branchements (Intervals.icu, Strava), puis visite guidée
 // En file:// (tests) la page d'accueil est sautée, sauf si localStorage.ftpb_gate = '1'.
 const ageFrom = b => { if (!b) return ''; const t = todayISO(), y = +t.slice(0, 4) - +b.slice(0, 4); return t.slice(5) < b.slice(5) ? y - 1 : y; };
-// âge minimum : 15 ans (majorité numérique en France, RGPD art. 8 et loi Informatique et Libertés art. 45) ; l'app traite des données de santé
-const MIN_AGE = 15;
+// âge minimum : 18 ans depuis la v0.86 (15 avant) : l'API Gemini du coach IA exclut les apps destinées ou accessibles aux mineurs ; l'app traite aussi des données de santé
+const MIN_AGE = 18;
 const underAge = p => { const a = p?.birthDate ? ageFrom(p.birthDate) : +p?.age; return a > 0 && a < MIN_AGE; };
 const AGE_MSG = `FTP Builder est réservé aux personnes de ${MIN_AGE} ans et plus.`;
 const Onboard = (() => {

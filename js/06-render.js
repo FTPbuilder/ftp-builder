@@ -173,7 +173,7 @@ function todayHTML(){
     { k:'heures', l:'Heures de sport', v:fmtHM(sh.cur), u:'', sub:`${sh.cur>=sh.prev?'+':'−'}${fmtHM(sh.cur-sh.prev)} vs 7 j précédents` },
     { k:'defis', l:'Défis', v:chPct, u:'%', sub:chs.length ? [chs[0].name, ...chs.slice(1).map(x=>`${x.name} ${x.pct} %`)].join(' · ') : '' },
   ];
-  if (!TODAY_PANE) return h + testBannerHTML() + formeAdviceHTML() + RunAdapt.bannerHTML() + guideCardHTML() + Wrapped.bannerHTML() + recapBannerHTML() + homeHTML({ wk, sh, sc, ll, chs });
+  if (!TODAY_PANE) return h + testBannerHTML() + formeAdviceHTML() + Coach.bannerHTML() + RunAdapt.bannerHTML() + guideCardHTML() + Wrapped.bannerHTML() + recapBannerHTML() + homeHTML({ wk, sh, sc, ll, chs });
   const cur = tiles.find(x => x.k === TODAY_PANE);
   h += `<div class="pane-in" id="todayPane" data-p="${TODAY_PANE}"><div class="pane-head"><button class="pane-back" data-paneback="1" aria-label="Retour aux tuiles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${cur.l}</h2><span class="pane-num num">${cur.v}${cur.u?`<small>${cur.u}</small>`:''}</span></div>`;
   if (TODAY_PANE === 'heures') h += sportHoursHTML();
@@ -183,6 +183,7 @@ function todayHTML(){
   if (freeOn()) h += FreeGoal.paneHTML(); // sans programme : pas de plan du jour, de phase ni de compteur de séances du plan
   else {
   h += phaseHTML(true);
+  h += Coach.sayHTML();
   h += todayCardHTML(); // séances du jour, tous sports (nat / course faites remontées d'Intervals / Apple Santé)
   h += arcsHTML(); let pre = '';
   for (const n of notes) pre += `<div class="note ${n.cls}">${esc(n.t)}${n.action?` <button class="btn sm" data-coach="${notes.indexOf(n)}" style="margin-left:6px">${esc(n.action.label)}</button>`:''}${n.plan?` <button class="btn sm" data-open="${n.plan}" style="margin-left:6px">Ouvrir</button>`:''}</div>`;
@@ -836,6 +837,7 @@ function sportSessionDlg(ref){
     <h2 style="margin:6px 0">${S3.ic} ${esc(x.name || S3.l)}</h2>
     <div class="grid4" style="margin:8px 0">${kpis.map(([l, v]) => `<div class="kpi"><div class="v num" style="font-size:22px">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
     ${chart ? `<h3 style="margin:12px 0 2px;font-size:14px">Allure sur tes ${hist.length} dernières séances</h3><p class="tiny muted" style="margin:0">Plus haut = plus rapide · point orange : cette séance.</p>${chart}` : ''}
+    ${Coach.slotHTML('t', Coach.itemOfRef(x.ref))}
     ${cmp}
     ${sp === 'swim' || sp === 'run' ? `<div id="rcViz" data-ref="${esc(x.ref)}"></div>` : ''}
     ${sp === 'swim' || sp === 'run' ? `<div id="rcCmp" data-ref="${esc(x.ref)}"></div>` : ''}
@@ -970,7 +972,7 @@ function calHTML(){
   const keys = Object.keys(weeks).sort();
   const total = S.plan.length, mand = S.plan.filter(mandatory).length;
   if (freeOn()) return monthHTML() + FreeGoal.calCardHTML();
-  let h = monthHTML() + phaseHTML() + triBannerHTML() + `<div class="card"><div class="row between"><h2>Programme</h2><span class="muted small">${(() => { const w = weekCount(); return `${w.done}/${w.total} cette semaine · ${w.left} à venir`; })()}</span></div>
+  let h = monthHTML() + phaseHTML() + triBannerHTML() + Coach.sayHTML() + `<div class="card"><div class="row between"><h2>Programme</h2><span class="muted small">${(() => { const w = weekCount(); return `${w.done}/${w.total} cette semaine · ${w.left} à venir`; })()}</span></div>
     <p class="muted small" style="margin:0">Touchez une séance pour la voir, la déplacer ou la changer (« j'ai fait autre chose ») : le programme s'adapte.</p>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="jumpToday">Aller à cette semaine</button><button class="btn sm" data-add="1">+ Ajouter une séance</button><button class="btn sm" data-absence="1">✈︎ Absence / vacances</button></div>
     ${absencesHTML()}</div>`;
@@ -1291,6 +1293,7 @@ function triDlg(id){
     ${adaptHTML('t', x)}
     ${triStepsHTML(x, W)}
     ${runOn() && x.sport === 'run' ? runFeelHTML(x) : ''}
+    ${stt === 'done' ? Coach.slotHTML('t', x) : ''}
     ${stt === 'done' ? `<div class="note ok" style="margin-top:10px">✅ Faite : ${esc(done.w.type)} · ${fmtDur(done.w.duration_min*60)}${done.w.distance_km ? ` · ${x.sport === 'swim' ? Math.round(done.w.distance_km*1000) + ' m' : (+done.w.distance_km).toFixed(1).replace('.', ',') + ' km'}` : ''}</div>` : stt === 'missed' ? `<div class="note warn" style="margin-top:10px">Pas de séance de ${x.sport === 'swim' ? 'nat' : 'course'} trouvée ce jour-là.</div>` : ''}
     ${x.sport !== 'race' ? `<div class="row" style="margin-top:12px;flex-wrap:wrap">
       ${x.sport === 'swim' && typeof Swim3D !== 'undefined' ? Swim3D.button(x.id) : ''}
@@ -1328,7 +1331,7 @@ function bindRunFeel(x, id){
       S.tri = { ...T, vma, ref: null, vdot0: null, levelGuess: false, vmaTest: { date: x.date, m } }; const t1 = addDays(todayISO(), 1); S.triPlan = [...S.triPlan.filter(y => y.date < t1), ...generateRun(S.tri, t1)]; toast(`VMA ${String(vma).replace('.', ',')} km/h : tes allures sont recalculées`); }
     save();
     const e = (rpe >= 9 || pain) ? RunAdapt.check('ressenti') : null;
-    render(); closeDlg();
+    render(); closeDlg(); Coach.afterFeel('t', x);
     if (e) setTimeout(() => toast('Semaine recalée : ' + e.text), 300); else if (!m) toast('Ressenti enregistré');
   };
 }
@@ -1859,7 +1862,7 @@ function readForm(base){
   for (const k of ['weightKg','heightCm','ftp','hrMax','goalFtp','minSessions','ctl0','warmupMin','runVolumeKm']) if (fd.has(k)) p[k] = fd.get(k) === '' ? '' : +fd.get(k);
   if (fd.has('runLevel')) p.runLevel = fd.get('runLevel');
   if (fd.has('poolPerWeek')) p.swimAccess = { poolPerWeek: +fd.get('poolPerWeek') || 1, openPerWeek: +fd.get('openPerWeek') || 0, wetsuit: fd.get('wetsuit') === '1' };
-  if (fd.get('birthDate') && !underAge({ birthDate: fd.get('birthDate') })) { p.birthDate = fd.get('birthDate'); p.age = ageFrom(p.birthDate); } // moins de 15 ans : date refusée, l'ancienne reste
+  if (fd.get('birthDate') && !underAge({ birthDate: fd.get('birthDate') })) { p.birthDate = fd.get('birthDate'); p.age = ageFrom(p.birthDate); } // moins de 18 ans : date refusée, l'ancienne reste
   if (fd.has('eq_hr')) p.equip = { ...(p.equip || {}), ...(fd.has('eq_trainer') ? { trainer: fd.get('eq_trainer'), pm: fd.get('eq_pm') === '1' } : {}), hr: fd.get('eq_hr') === '1', device: fd.get('eq_device') }; // le sport change via SportSwitch
   if (fd.has('holidays')) { p.otherSports = !!fd.get('otherSports'); p.holidays = !!fd.get('holidays'); }
   f.querySelectorAll('.day[data-day]').forEach(el => { const d = +el.dataset.day; p.days[d].max = +el.querySelector('input').value || 60; });
@@ -1947,7 +1950,7 @@ function settingsBtnHTML(){
 }
 function settingsPaneHTML(){
   return `<div class="pane-in"><div class="pane-head"><button class="pane-back" data-settings="back" aria-label="Retour au profil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Réglages</h2></div>
-    ${Cloud.ready ? guideHTML(false) : ''}${Cloud.accountHTML()}${Push.settingsHTML()}${Health.settingsHTML() || `<div class="card"><div class="row between"><h2>Apple Santé</h2><a class="small" href="raccourci.html">Guide du raccourci</a></div><p class="small muted" style="margin:0">Un Raccourci iOS envoie chaque jour sommeil, VFC, FC repos et poids vers l'app. ${Cloud.sb ? 'Connecte-toi (carte Compte ci-dessus) pour générer ta clé.' : 'Hors ligne : reviens avec la connexion pour générer ta clé.'}</p></div>`}</div>`;
+    ${Cloud.ready ? guideHTML(false) : ''}${Cloud.accountHTML()}${Coach.settingsHTML()}${Push.settingsHTML()}${Health.settingsHTML() || `<div class="card"><div class="row between"><h2>Apple Santé</h2><a class="small" href="raccourci.html">Guide du raccourci</a></div><p class="small muted" style="margin:0">Un Raccourci iOS envoie chaque jour sommeil, VFC, FC repos et poids vers l'app. ${Cloud.sb ? 'Connecte-toi (carte Compte ci-dessus) pour générer ta clé.' : 'Hors ligne : reviens avec la connexion pour générer ta clé.'}</p></div>`}</div>`;
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-settings]'); if (!b) return;
   PROFILE_PANE = b.dataset.settings === 'open' ? 'settings' : null; if (dlg.open) closeDlg(); TAB = 'profile'; render(); window.scrollTo(0, 0); });
