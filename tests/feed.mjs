@@ -46,7 +46,7 @@ if (process.env.SCRATCH) { const { createRequire } = await import('module'); let
 await pg.evaluate(() => scrollTo(0, 99999)); await pg.waitForTimeout(400); assert(await pg.evaluate(() => document.querySelector('.fmap').querySelectorAll('canvas').length) === 0, 'mémoire rendue hors écran');
 await pg.evaluate(() => scrollTo(0, 0)); await pg.waitForTimeout(600); assert(await pg.evaluate(() => document.querySelector('.fmap').querySelectorAll('canvas').length) === 2, 'carré redessiné au retour');
 if (process.env.SHOT) { await pg.waitForTimeout(1500); await pg.screenshot({ path: process.env.SHOT + '/feed.png' }); await pg.evaluate(() => scrollTo(0, 1050)); await pg.waitForTimeout(500); await pg.screenshot({ path: process.env.SHOT + '/feed2.png' }); await pg.evaluate(() => scrollTo(0, 0)); }
-await pg.tap('.fpost .fhead'); await pg.waitForTimeout(200); assert(/Course à pied/.test(await pg.locator('#dlg').innerText()), 'toucher une publication ouvre la fiche'); await pg.evaluate(() => closeDlg());
+await pg.tap('.fpost .fhead'); await pg.waitForTimeout(200); assert(/Course à pied/.test(await pg.locator('#dlg.page').innerText()), 'toucher une publication ouvre sa page'); await pg.evaluate(() => closeDlg());
 const op = await pg.evaluate(() => { const o = Feed.items().find(x => x.key === 'a:v1'); return !!o && o.gps; }); assert(op, 'sortie vélo GPS');
 await pg.evaluate(() => document.querySelector('[data-feedmore]').click()); assert(await pg.locator('.fpost').count() === 16 && await pg.locator('[data-feedmore]').count() === 0, '« Voir plus » affiche le reste');
 await pg.tap('#tabs [data-tab="prog"]'); await pg.waitForTimeout(200); const t = (await pg.$$eval('#app h2', x => x.map(y => y.textContent))).join(' | ');

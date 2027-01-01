@@ -581,6 +581,23 @@ svg.chart{width:100%;height:auto;display:block}
 .fmore{min-height:56px;margin:6px 16px 0;border:0;border-radius:999px;background:#d4ff3f;color:#0d0b10;font:600 17px/1 Inter,system-ui,sans-serif;cursor:pointer}
 .fbig span,.funit,.fstats>div{transition:transform .7s cubic-bezier(.16,1,.3,1),opacity .4s}.fstats>div:nth-child(2){transition-delay:.06s}.fstats>div:nth-child(3){transition-delay:.12s}
 .fpost.wait .fbig span{transform:translateX(-28%) skewX(-24deg);opacity:0}.fpost.wait .funit,.fpost.wait .fstats>div{transform:translateY(26px);opacity:0}
+.fx{--bg:#2a2c35;--ink:#f6f1e7;--g:linear-gradient(#0000,#0000)}.fhead .fplus{margin-top:4px}
+.ffil{--d:"Unbounded Wrapped",system-ui,sans-serif;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;margin:0 -6px 12px}
+.ffil button{min-width:0;min-height:62px;padding:9px 6px 8px 14px;border:0;background:var(--g),var(--bg);color:var(--ink);text-align:left;cursor:pointer;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);transition:opacity .2s}.ffil b{display:block;font:800 20px/1.05 var(--d);letter-spacing:-.05em}.ffil span{display:block;margin-top:5px;font:600 12.5px/1.15 Inter,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ffil.some button[aria-pressed=false]{opacity:.35}
+/* page d'une activité */
+dialog.page{--d:"Unbounded Wrapped",system-ui,sans-serif;--bg:#0d0b10;--bg2:#1b1921;--card:#0d0b10;--line:#2e2b36;--text:#f6f1e7;--muted:#aaa5b1;color-scheme:dark;max-width:none;max-height:none;width:100vw;height:100vh;height:100dvh;margin:0;background:var(--bg);color:var(--text)}
+dialog.page[open]{animation:ppage .38s cubic-bezier(.16,1,.3,1)}@keyframes ppage{from{transform:translateX(40px);opacity:0}}@media (prefers-reduced-motion:reduce){dialog.page[open]{animation:none}}
+dialog.page #dlgBody{max-width:760px;max-height:none;height:100%;margin:0 auto;padding:0 0 calc(env(safe-area-inset-bottom,0px) + 32px);border:0;border-radius:0;box-shadow:none;box-sizing:border-box;background:var(--bg)}
+dialog.page #dlgBody>.x{position:fixed;z-index:6;left:14px;right:auto;top:calc(env(safe-area-inset-top,0px) + 10px);width:44px;height:44px;border:0;border-radius:50%;background:#0d0b10;color:#f6f1e7;font:400 30px/40px Inter,system-ui,sans-serif;float:none;margin:0;padding:0}
+dialog.page .ppost{cursor:default;padding-top:calc(env(safe-area-inset-top,0px) + 68px)}dialog.page .ppost .fhead{cursor:default}dialog.page .ppost .fhead b{font-size:21px}
+.pmine{padding:24px 22px 0}.pmine>div:not(:empty){margin-bottom:22px}.pinfo{padding:4px 22px 0}
+dialog.page .pmine h3,dialog.page .pinfo h3{font:800 17px/1.2 var(--d)!important;letter-spacing:-.035em;word-spacing:.1em;color:var(--text);transform:skewX(-8deg);transform-origin:0 100%;margin-bottom:10px!important}
+.pline{display:flex;gap:8px;align-items:center;margin-top:10px}.pline input{flex:1;min-width:0;min-height:48px;font-size:16px}
+.pbtn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border:0;border-radius:999px;background:#d4ff3f;color:#0d0b10;font:600 15px/1.1 Inter,system-ui,sans-serif;text-decoration:none;cursor:pointer}.pbtn.alt{background:var(--bg2);color:var(--text)}
+.pchips{display:flex;flex-wrap:wrap;gap:8px}.pchips button{min-height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--bg2);color:var(--text);font:600 15px/1 Inter,system-ui,sans-serif;cursor:pointer}.pchips button[aria-pressed=true]{background:#ff8be0;color:#0d0b10}
+.pmus{display:block;width:100%;border:0;border-radius:12px;background:var(--bg2)}
+dialog.page .pinfo .btn{min-height:44px;padding:0 18px;border:0;border-radius:999px;font:600 15px/1.1 Inter,system-ui,sans-serif;background:var(--bg2)}dialog.page .pinfo .btn.primary{background:#d4ff3f;color:#0d0b10}dialog.page .pinfo>.row{margin:10px 0}
+dialog.page .kpi{border-radius:0;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%)}dialog.page .kpi .v{font:800 19px/1.1 var(--d)!important;letter-spacing:-.05em;background:none;color:var(--text);-webkit-text-fill-color:currentColor}dialog.page .kpi .l{text-transform:none;letter-spacing:0;font-size:13px}
 .hzrow{display:grid;grid-template-columns:24px 1fr 62px 38px 58px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.hzrow>span{text-align:right;white-space:nowrap}.hzbar{height:10px}.hzbar i{display:block;height:100%;border-radius:5px}
 svg.chart text{fill:var(--muted);font-size:10px;font-family:Inter}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
@@ -971,7 +988,7 @@ dialog.fs .velo{height:100%;display:flex;flex-direction:column;box-sizing:border
 <input type="file" id="fileIn" class="hidden">
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script>"use strict"; const APP_VERSION = '0.84.1';</script>
+<script>"use strict"; const APP_VERSION = '0.85.0';</script>
 <script>"use strict";
 // garde-fou de chargement : note chaque fichier js/ qui ne se charge pas (coupure réseau) ou arrive tronqué (erreur de syntaxe)
 window.FTPB_LOAD_FAIL = [];
@@ -981,58 +998,60 @@ window.addEventListener('error', e => {
   else if ((e.error instanceof SyntaxError || /SyntaxError/.test(e.message || '')) && /\/js\//.test(e.filename || '')) FTPB_LOAD_FAIL.push(name(e.filename));
 }, true);
 </script>
-<script src="js/00-schema.js?v=0.84.1"></script>
-<script src="js/01-core.js?v=0.84.1"></script>
-<script src="js/02-plan.js?v=0.84.1"></script>
-<script src="js/03-fit-metrics.js?v=0.84.1"></script>
-<script src="js/03-run-eval.js?v=0.84.1"></script>
-<script src="js/04-fit-write-coach.js?v=0.84.1"></script>
-<script src="js/05-charts.js?v=0.84.1"></script>
-<script src="js/05-hr-zones.js?v=0.84.1"></script>
-<script src="js/06-render.js?v=0.84.1"></script>
-<script src="js/07-health-import.js?v=0.84.1"></script>
-<script src="js/08-explain-challenges.js?v=0.84.1"></script>
-<script src="js/09-mobility.js?v=0.84.1"></script>
-<script src="js/10-test-absences.js?v=0.84.1"></script>
-<script src="js/11-session-chart.js?v=0.84.1"></script>
-<script src="js/11-run-compare.js?v=0.84.1"></script>
-<script src="js/11-prog-indicators.js?v=0.84.1"></script>
-<script src="js/11-free-goal.js?v=0.84.1"></script>
-<script src="js/12-tracks.js?v=0.84.1"></script>
-<script src="js/12-map.js?v=0.84.1"></script>
-<script src="js/12-feed.js?v=0.84.1"></script>
-<script src="js/13-climbs.js?v=0.84.1"></script>
-<script src="js/14-adjust.js?v=0.84.1"></script>
-<script src="js/14-run-adapt.js?v=0.84.1"></script>
-<script src="js/15-dialogs.js?v=0.84.1"></script>
-<script src="js/15-share.js?v=0.84.1"></script>
-<script src="js/16-clicks.js?v=0.84.1"></script>
-<script src="js/17-cloud.js?v=0.84.1"></script>
-<script src="js/18-social.js?v=0.84.1"></script>
-<script src="js/18-push.js?v=0.84.1"></script>
-<script src="js/18-club.js?v=0.84.1"></script>
-<script src="js/18-ride.js?v=0.84.1"></script>
-<script src="js/18-survey.js?v=0.84.1"></script>
-<script src="js/19-onboarding.js?v=0.84.1"></script>
-<script src="js/20-health-shortcut.js?v=0.84.1"></script>
-<script src="js/21-library.js?v=0.84.1"></script>
-<script src="js/22-bike3d.js?v=0.84.1"></script>
-<script src="js/22-swim3d.js?v=0.84.1"></script>
-<script src="js/23-garage-catalog.js?v=0.84.1"></script>
-<script src="js/23-garage.js?v=0.84.1"></script>
-<script src="js/23-atelier.js?v=0.84.1"></script>
-<script src="js/23-duel.js?v=0.84.1"></script>
-<script src="js/23-velodrome.js?v=0.84.1"></script>
-<script src="js/23-coach-ai.js?v=0.84.1"></script>
-<script src="js/23-session-check.js?v=0.84.1"></script>
-<script src="js/23-emom.js?v=0.84.1"></script>
-<script src="js/23-sport-goals.js?v=0.84.1"></script>
-<script src="js/23-renfo.js?v=0.84.1"></script>
-<script src="js/23-prepa-fig.js?v=0.84.1"></script>
-<script src="js/23-prepa.js?v=0.84.1"></script>
-<script src="js/23-add-session.js?v=0.84.1"></script>
-<script src="js/23-wrapped.js?v=0.84.1"></script>
-<script src="js/24-boot.js?v=0.84.1"></script>
+<script src="js/00-schema.js?v=0.85.0"></script>
+<script src="js/01-core.js?v=0.85.0"></script>
+<script src="js/02-plan.js?v=0.85.0"></script>
+<script src="js/03-fit-metrics.js?v=0.85.0"></script>
+<script src="js/03-run-eval.js?v=0.85.0"></script>
+<script src="js/04-fit-write-coach.js?v=0.85.0"></script>
+<script src="js/05-charts.js?v=0.85.0"></script>
+<script src="js/05-hr-zones.js?v=0.85.0"></script>
+<script src="js/06-render.js?v=0.85.0"></script>
+<script src="js/07-health-import.js?v=0.85.0"></script>
+<script src="js/08-explain-challenges.js?v=0.85.0"></script>
+<script src="js/09-mobility.js?v=0.85.0"></script>
+<script src="js/10-test-absences.js?v=0.85.0"></script>
+<script src="js/11-session-chart.js?v=0.85.0"></script>
+<script src="js/11-run-compare.js?v=0.85.0"></script>
+<script src="js/11-prog-indicators.js?v=0.85.0"></script>
+<script src="js/11-free-goal.js?v=0.85.0"></script>
+<script src="js/12-tracks.js?v=0.85.0"></script>
+<script src="js/12-map.js?v=0.85.0"></script>
+<script src="js/12-music.js?v=0.85.0"></script>
+<script src="js/12-feed.js?v=0.85.0"></script>
+<script src="js/13-climbs.js?v=0.85.0"></script>
+<script src="js/14-adjust.js?v=0.85.0"></script>
+<script src="js/14-run-adapt.js?v=0.85.0"></script>
+<script src="js/15-dialogs.js?v=0.85.0"></script>
+<script src="js/12-activity-page.js?v=0.85.0"></script>
+<script src="js/15-share.js?v=0.85.0"></script>
+<script src="js/16-clicks.js?v=0.85.0"></script>
+<script src="js/17-cloud.js?v=0.85.0"></script>
+<script src="js/18-social.js?v=0.85.0"></script>
+<script src="js/18-push.js?v=0.85.0"></script>
+<script src="js/18-club.js?v=0.85.0"></script>
+<script src="js/18-ride.js?v=0.85.0"></script>
+<script src="js/18-survey.js?v=0.85.0"></script>
+<script src="js/19-onboarding.js?v=0.85.0"></script>
+<script src="js/20-health-shortcut.js?v=0.85.0"></script>
+<script src="js/21-library.js?v=0.85.0"></script>
+<script src="js/22-bike3d.js?v=0.85.0"></script>
+<script src="js/22-swim3d.js?v=0.85.0"></script>
+<script src="js/23-garage-catalog.js?v=0.85.0"></script>
+<script src="js/23-garage.js?v=0.85.0"></script>
+<script src="js/23-atelier.js?v=0.85.0"></script>
+<script src="js/23-duel.js?v=0.85.0"></script>
+<script src="js/23-velodrome.js?v=0.85.0"></script>
+<script src="js/23-coach-ai.js?v=0.85.0"></script>
+<script src="js/23-session-check.js?v=0.85.0"></script>
+<script src="js/23-emom.js?v=0.85.0"></script>
+<script src="js/23-sport-goals.js?v=0.85.0"></script>
+<script src="js/23-renfo.js?v=0.85.0"></script>
+<script src="js/23-prepa-fig.js?v=0.85.0"></script>
+<script src="js/23-prepa.js?v=0.85.0"></script>
+<script src="js/23-add-session.js?v=0.85.0"></script>
+<script src="js/23-wrapped.js?v=0.85.0"></script>
+<script src="js/24-boot.js?v=0.85.0"></script>
 <script>"use strict";
 // fin du chargement : s'il manque un fichier, on recharge une fois tout seul ; si ça manque encore, on prévient au lieu de laisser l'app à moitié cassée
 (() => { const fail = [...new Set(window.FTPB_LOAD_FAIL || [])], k = 'ftpb_load_retry'; let tried = null;
